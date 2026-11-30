@@ -78,7 +78,9 @@
   .l4 { background: var(--l4); }
   .none { background: transparent; }
   .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-  .buttons button {
+  .buttons button, .buttons a {
+    box-sizing: border-box;
+    text-decoration: none;
     width: 36px;
     height: 36px;
     border: 1px solid var(--border);
@@ -122,6 +124,7 @@
   </section>
 
   <div class="buttons">
+    <a href="https://www.instagram.com/ub0200/" target="_blank" rel="noopener">📷</a>
     <button type="button" id="theme"></button>
   </div>
 </main>
