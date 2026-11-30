@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÜB</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --border: #E6E6E6;
+    --placeholder: #F2F2F2;
+    --bulb-bg: #FFFFFF;
+    --l0: #EFEFEF;
+    --l1: #FFE6CC;
+    --l2: #FFC994;
+    --l3: #FFA65C;
+    --l4: #FB8A2E;
+  }
+  :root[data-theme="dark"] {
+    --bg: #141414;
+    --border: #333333;
+    --placeholder: #1F1F1F;
+    --bulb-bg: #2A2A2A;
+    --l0: #242424;
+    --l1: #4D3421;
+    --l2: #80522B;
+    --l3: #C27238;
+    --l4: #FFA65C;
+  }
+  html, body { margin: 0; background: var(--bg); }
+  body {
+    font-family: system-ui, sans-serif;
+    transition: background 0.2s ease;
+  }
+  main {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 48px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  .hero {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    filter: grayscale(1);
+    border-radius: 4px;
+    background: var(--placeholder);
+  }
+  .maps { display: flex; flex-direction: column; gap: 24px; }
+  .row {
+    display: grid;
+    grid-template-columns: clamp(24px, 6vw, 36px) minmax(0, 1fr);
+    gap: clamp(8px, 2vw, 12px);
+    align-items: center;
+  }
+  .emoji {
+    font-size: clamp(18px, 5vw, 24px);
+    line-height: 1;
+    text-align: center;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    grid-template-rows: repeat(7, auto);
+    grid-auto-flow: column;
+    gap: clamp(1px, 0.45vw, 3px);
+  }
+  .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  .l0 { background: var(--l0); }
+  .l1 { background: var(--l1); }
+  .l2 { background: var(--l2); }
+  .l3 { background: var(--l3); }
+  .l4 { background: var(--l4); }
+  .none { background: transparent; }
+  .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .buttons button {
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bulb-bg);
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<main>
+  <img class="hero" src="hero.jpg" alt="멜버른 플린더스 스트리트 역 앞을 지나는 녹색 트램과 도심 스카이라인">
+
+  <section class="maps">
+    <div class="row">
+      <span class="emoji">🌅</span>
+      <div class="grid" data-key="a"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🥋</span>
+      <div class="grid" data-key="b"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">💻</span>
+      <div class="grid" data-key="c"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🪙</span>
+      <div class="grid" data-key="d"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🗓️</span>
+      <div class="grid" id="year"></div>
+    </div>
+  </section>
+
+  <div class="buttons">
+    <button type="button" id="theme"></button>
+  </div>
+</main>
+
+<script>
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('theme');
+  themeBtn.textContent = '💡';
+  function applyTheme(dark) {
+    root.dataset.theme = dark ? 'dark' : 'light';
+    const label = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
+    themeBtn.setAttribute('aria-label', label);
+    themeBtn.setAttribute('aria-pressed', String(dark));
+  }
+  applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  themeBtn.addEventListener('click', () => applyTheme(root.dataset.theme !== 'dark'));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const mondayIndex = (d) => (d.getDay() + 6) % 7;
+
+  function fill(grid, classes) {
+    const frag = document.createDocumentFragment();
+    for (const c of classes) {
+      const s = document.createElement('span');
+      s.className = c;
+      frag.appendChild(s);
+    }
+    grid.replaceChildren(frag);
+  }
+
+  const start = addDays(today, -mondayIndex(today) - 52 * 7);
+  function drawRolling(data) {
+    document.querySelectorAll('.grid[data-key]').forEach((grid) => {
+      const values = (data && data[grid.dataset.key]) || {};
+      const classes = [];
+      for (let i = 0; i < 371; i++) {
+        const d = addDays(start, i);
+        if (d > today) { classes.push('none'); continue; }
+        const v = Number(values[ymd(d)]);
+        classes.push('l' + (v >= 1 && v <= 4 ? Math.round(v) : 0));
+      }
+      fill(grid, classes);
+    });
+  }
+
+  function drawYear() {
+    const Y = today.getFullYear();
+    const jan1 = new Date(Y, 0, 1);
+    const lead = mondayIndex(jan1);
+    const yearDays = Math.round((new Date(Y + 1, 0, 1) - jan1) / 86400000);
+    const todayD = Math.round((today - jan1) / 86400000);
+    const curQ = Math.floor(today.getMonth() / 3);
+    const classes = [];
+    for (let i = 0; i < 371; i++) {
+      const d = i - lead;
+      if (d >= yearDays) { classes.push('none'); continue; }
+      if (d < 0 || d > todayD) { classes.push('l0'); continue; }
+      const q = Math.floor(new Date(Y, 0, 1 + d).getMonth() / 3);
+      classes.push('l' + (4 - (curQ - q)));
+    }
+    fill(document.getElementById('year'), classes);
+  }
+
+  drawYear();
+  drawRolling(null);
+  fetch('data.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => { if (data) drawRolling(data); })
+    .catch(() => {});
+</script>
+</body>
+</html>
