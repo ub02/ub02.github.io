@@ -132,8 +132,6 @@
   themeBtn.textContent = '💡';
   function applyTheme(dark) {
     root.dataset.theme = dark ? 'dark' : 'light';
-    const label = dark ? '라이트 모드로 전환' : '다크 모드로 전환';
-    themeBtn.setAttribute('aria-label', label);
     themeBtn.setAttribute('aria-pressed', String(dark));
   }
   applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
