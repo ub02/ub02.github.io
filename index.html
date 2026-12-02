@@ -77,6 +77,7 @@
   .l3 { background: var(--l3); }
   .l4 { background: var(--l4); }
   .none { background: transparent; }
+  #cal { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
   .buttons button, .buttons a {
     box-sizing: border-box;
@@ -118,7 +119,7 @@
       <div class="grid" data-key="d"></div>
     </div>
     <div class="row">
-      <span class="emoji">🗓️</span>
+      <span class="emoji" id="cal">🗓️</span>
       <div class="grid" id="year"></div>
     </div>
   </section>
@@ -196,6 +197,88 @@
     .then((r) => (r.ok ? r.json() : null))
     .then((data) => { if (data) drawRolling(data); })
     .catch(() => {});
+
+  const STREAM = 'https://abc.streamguys1.com/live/classicfmvic/icecast.audio';
+  const F_LO = 30, F_HI = 11000;
+  const COLS = 53, ROWS = 7;
+  const yearGrid = document.getElementById('year');
+  const cal = document.getElementById('cal');
+  let playing = false, active = false;
+  let audio = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
+
+  function setup() {
+    audio = new Audio();
+    audio.crossOrigin = 'anonymous';
+    audio.preload = 'none';
+    audio.addEventListener('error', () => { if (playing) stop(); });
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.75;
+    analyser.minDecibels = -110;
+    analyser.maxDecibels = -25;
+    ctx.createMediaElementSource(audio).connect(analyser);
+    analyser.connect(ctx.destination);
+    bins = new Uint8Array(analyser.frequencyBinCount);
+  }
+
+  function bandVal(c) {
+    const r = F_HI / F_LO;
+    const hz = ctx.sampleRate / analyser.fftSize;
+    const a = F_LO * Math.pow(r, c / COLS) / hz, b = F_LO * Math.pow(r, (c + 1) / COLS) / hz;
+    if (b - a < 1) {
+      const p = (a + b) / 2, i = Math.floor(p), t = p - i;
+      return ((bins[i] || 0) * (1 - t) + (bins[i + 1] || 0) * t) / 255;
+    }
+    let m = 0;
+    for (let i = Math.floor(a); i < Math.ceil(b); i++) if (bins[i] > m) m = bins[i];
+    return m / 255;
+  }
+
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    analyser.getByteFrequencyData(bins);
+    if (!active) {
+      // switch the row only once real data arrives; otherwise it stays as is
+      if (!bins.some((v) => v > 0)) return;
+      active = true;
+      fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+    }
+    let top = 0;
+    for (let c = 0; c < COLS; c++) {
+      const v = bandVal(c);
+      if (v > top) top = v;
+      const h = Math.round(Math.min(1, v / peak) * ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const k = ROWS - 1 - r;
+        const cls = k < h ? 'l' + (1 + Math.floor(k * 4 / ROWS)) : 'l0';
+        const s = yearGrid.children[c * ROWS + r];
+        if (s.className !== cls) s.className = cls;
+      }
+    }
+    peak = Math.max(top, peak * 0.997, 0.15);
+  }
+
+  function play() {
+    if (!audio) setup();
+    playing = true;
+    active = false;
+    peak = 0.2;
+    cal.textContent = '🎵';
+    audio.src = STREAM;
+    ctx.resume();
+    audio.play().catch(() => stop());
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    playing = false;
+    active = false;
+    cancelAnimationFrame(raf);
+    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    cal.textContent = '🗓️';
+    drawYear();
+  }
+  cal.addEventListener('click', () => (playing ? stop() : play()));
 </script>
 </body>
 </html>
