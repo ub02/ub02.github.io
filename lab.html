@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ÜB</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #FFFFFF;
+    --border: #E6E6E6;
+    --placeholder: #F2F2F2;
+    --bulb-bg: #FFFFFF;
+    --l0: #EFEFEF;
+    --l1: #FFD9B3;
+    --l2: #FFB066;
+    --l3: #FF8A1F;
+    --l4: #F26B00;
+  }
+  :root[data-theme="dark"] {
+    --bg: #141414;
+    --border: #333333;
+    --placeholder: #1F1F1F;
+    --bulb-bg: #2A2A2A;
+    --l0: #242424;
+    --l1: #5C3214;
+    --l2: #9A4E12;
+    --l3: #E06A0A;
+    --l4: #FF8A1F;
+  }
+  html, body { margin: 0; background: var(--bg); }
+  body {
+    font-family: system-ui, sans-serif;
+    transition: background 0.2s ease;
+  }
+  main {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 48px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  .hero {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    filter: grayscale(1);
+    border-radius: 4px;
+    background: var(--placeholder);
+  }
+  .maps { display: flex; flex-direction: column; gap: 24px; }
+  .row {
+    display: grid;
+    grid-template-columns: clamp(24px, 6vw, 36px) minmax(0, 1fr);
+    gap: clamp(8px, 2vw, 12px);
+    align-items: center;
+  }
+  .emoji {
+    font-size: clamp(18px, 5vw, 24px);
+    line-height: 1;
+    text-align: center;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    grid-template-rows: repeat(7, auto);
+    grid-auto-flow: column;
+    gap: clamp(1px, 0.45vw, 3px);
+  }
+  .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  .l0 { background: var(--l0); }
+  .l1 { background: var(--l1); }
+  .l2 { background: var(--l2); }
+  .l3 { background: var(--l3); }
+  .l4 { background: var(--l4); }
+  .none { background: transparent; }
+  #cal { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .buttons button, .buttons a {
+    box-sizing: border-box;
+    text-decoration: none;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bulb-bg);
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<main>
+  <img class="hero" src="hero.jpg" alt="mel">
+
+  <section class="maps">
+    <div class="row">
+      <span class="emoji">🌅</span>
+      <div class="grid" data-key="a"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🥋</span>
+      <div class="grid" data-key="b"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">💻</span>
+      <div class="grid" data-key="c"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🪙</span>
+      <div class="grid" data-key="d"></div>
+    </div>
+    <div class="row">
+      <span class="emoji" id="cal">🗓️</span>
+      <div class="grid" id="year"></div>
+    </div>
+  </section>
+
+  <div class="buttons">
+    <a href="https://www.instagram.com/ub0200/" target="_blank" rel="noopener">📷</a>
+    <button type="button" id="theme"></button>
+  </div>
+</main>
+
+<script>
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('theme');
+  themeBtn.textContent = '💡';
+  function applyTheme(dark) {
+    root.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.setAttribute('aria-pressed', String(dark));
+  }
+  applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  themeBtn.addEventListener('click', () => applyTheme(root.dataset.theme !== 'dark'));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const mondayIndex = (d) => (d.getDay() + 6) % 7;
+
+  function fill(grid, classes) {
+    const frag = document.createDocumentFragment();
+    for (const c of classes) {
+      const s = document.createElement('span');
+      s.className = c;
+      frag.appendChild(s);
+    }
+    grid.replaceChildren(frag);
+  }
+
+  const start = addDays(today, -mondayIndex(today) - 52 * 7);
+  function drawRolling(data) {
+    document.querySelectorAll('.grid[data-key]').forEach((grid) => {
+      const values = (data && data[grid.dataset.key]) || {};
+      const classes = [];
+      for (let i = 0; i < 371; i++) {
+        const d = addDays(start, i);
+        if (d > today) { classes.push('none'); continue; }
+        const v = Number(values[ymd(d)]);
+        classes.push('l' + (v >= 1 && v <= 4 ? Math.round(v) : 0));
+      }
+      fill(grid, classes);
+    });
+  }
+
+  function drawYear() {
+    const Y = today.getFullYear();
+    const jan1 = new Date(Y, 0, 1);
+    const lead = mondayIndex(jan1);
+    const yearDays = Math.round((new Date(Y + 1, 0, 1) - jan1) / 86400000);
+    const todayD = Math.round((today - jan1) / 86400000);
+    const curQ = Math.floor(today.getMonth() / 3);
+    const classes = [];
+    for (let i = 0; i < 371; i++) {
+      const d = i - lead;
+      if (d >= yearDays) { classes.push('none'); continue; }
+      if (d < 0 || d > todayD) { classes.push('l0'); continue; }
+      const q = Math.floor(new Date(Y, 0, 1 + d).getMonth() / 3);
+      classes.push('l' + (4 - (curQ - q)));
+    }
+    fill(document.getElementById('year'), classes);
+  }
+
+  drawYear();
+  drawRolling(null);
+  fetch('data.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => { if (data) drawRolling(data); })
+    .catch(() => {});
+
+  // ---- radio: only the last row turns into a meter ----
+  const STREAM = 'https://abc.streamguys1.com/live/classicfmvic/icecast.audio';
+  const F_LO = 40, F_HI = 11000;
+  const COLS = 53, ROWS = 7;
+  const meter = document.getElementById('year');
+  const cal = document.getElementById('cal');
+  let mode = new URLSearchParams(location.search).get('m') || '1';
+  let playing = false;
+  let audio = null, ctx = null, analyser = null, gain = null, bins = null, raf = 0;
+  let peak = 0.2, hist = [], lastShift = 0, range = [], ema = [];
+
+  function setup() {
+    audio = new Audio();
+    audio.crossOrigin = 'anonymous';
+    audio.preload = 'none';
+    audio.addEventListener('error', () => { if (playing) stop(); });
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaElementSource(audio);
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.75;
+    analyser.minDecibels = -110;
+    analyser.maxDecibels = -25;
+    gain = ctx.createGain();
+    src.connect(analyser);
+    analyser.connect(gain);
+    gain.connect(ctx.destination);
+    bins = new Uint8Array(analyser.frequencyBinCount);
+  }
+
+  const binHz = () => ctx.sampleRate / analyser.fftSize;
+  // k-th of n log-spaced slices of F_LO..F_HI
+  const sub = (k, n) => {
+    const r = F_HI / F_LO;
+    return [F_LO * Math.pow(r, k / n), F_LO * Math.pow(r, (k + 1) / n)];
+  };
+  // max over bins, or interpolated when the slice is narrower than a bin
+  function rangeVal(f0, f1) {
+    const hz = binHz();
+    const a = f0 / hz, b = f1 / hz;
+    if (b - a < 1) {
+      const p = (a + b) / 2, i = Math.floor(p), t = p - i;
+      return ((bins[i] || 0) * (1 - t) + (bins[i + 1] || 0) * t) / 255;
+    }
+    let m = 0;
+    for (let i = Math.floor(a); i < Math.ceil(b); i++) if (bins[i] > m) m = bins[i];
+    return m / 255;
+  }
+  function avgVal(f0, f1) {
+    const hz = binHz();
+    const a = Math.floor(f0 / hz), b = Math.max(a + 1, Math.ceil(f1 / hz));
+    let s = 0;
+    for (let i = a; i < b; i++) s += bins[i] || 0;
+    return s / (b - a) / 255;
+  }
+  const lvl = (v) => (v < 0.25 ? 0 : Math.min(4, 1 + Math.floor((v - 0.25) / 0.75 * 4)));
+  // position within this row's recent loud/quiet range
+  function rel(key, x) {
+    const now = performance.now();
+    const g = range[key] || (range[key] = { lo: x, hi: x + 0.05, t: now });
+    const step = Math.min(0.05, (now - g.t) / 1000 * 0.02);
+    g.t = now;
+    g.hi = Math.max(x, g.hi - step);
+    g.lo = Math.min(x, g.lo + step);
+    return Math.max(0, Math.min(1, (x - g.lo) / Math.max(0.15, g.hi - g.lo)));
+  }
+  // how far the level is above/below its own ~2 s average
+  function swing(key, x) {
+    const now = performance.now();
+    const e = ema[key] || (ema[key] = { m: x, t: now });
+    e.m += (x - e.m) * (1 - Math.exp(-(now - e.t) / 2000));
+    e.t = now;
+    return Math.max(0, Math.min(1, 0.55 + (x - e.m) * 6));
+  }
+  function paint(idx, cls) {
+    const s = meter.children[idx];
+    if (s && s.className !== cls) s.className = cls;
+  }
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    analyser.getByteFrequencyData(bins);
+    if (mode === '1') {
+      // equalizer: 53 columns low -> high, height = level
+      let top = 0;
+      for (let c = 0; c < COLS; c++) {
+        const v = rangeVal(...sub(c, COLS));
+        if (v > top) top = v;
+        const h = Math.round(Math.min(1, v / peak) * ROWS);
+        for (let r = 0; r < ROWS; r++) {
+          const k = ROWS - 1 - r;
+          paint(c * ROWS + r, k < h ? 'l' + (1 + Math.floor(k * 4 / ROWS)) : 'l0');
+        }
+      }
+      peak = Math.max(top, peak * 0.997, 0.15);
+    } else if (mode === '2') {
+      // flowing: 7 bands (top = high), newest column on the right
+      if (t - lastShift < 90) return;
+      lastShift = t;
+      const col = [];
+      for (let r = 0; r < ROWS; r++) col.push(lvl(rel(r, avgVal(...sub(ROWS - 1 - r, ROWS)))));
+      hist.push(col);
+      while (hist.length > COLS) hist.shift();
+      const off = COLS - hist.length;
+      for (let c = 0; c < COLS; c++) {
+        const cv = hist[c - off];
+        for (let r = 0; r < ROWS; r++) paint(c * ROWS + r, 'l' + (cv ? cv[r] : 0));
+      }
+    } else {
+      // pulse: each of the 7 rows (top = high) brightens with its band
+      for (let r = 0; r < ROWS; r++) {
+        const cls = 'l' + lvl(swing(r, avgVal(...sub(ROWS - 1 - r, ROWS))));
+        for (let c = 0; c < COLS; c++) paint(c * ROWS + r, cls);
+      }
+    }
+  }
+
+  function play() {
+    if (!audio) setup();
+    playing = true;
+    cal.textContent = '🎵';
+    peak = 0.2; hist = []; range = []; ema = []; lastShift = 0;
+    fill(meter, Array(COLS * ROWS).fill('l0'));
+    audio.src = STREAM;
+    ctx.resume();
+    audio.play().catch(() => stop());
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    playing = false;
+    cancelAnimationFrame(raf);
+    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    cal.textContent = '🗓️';
+    drawYear();
+  }
+  cal.addEventListener('click', () => (playing ? stop() : play()));
+  document.addEventListener('keydown', (e) => {
+    if ('123'.includes(e.key)) { mode = e.key; hist = []; }
+  });
+</script>
+</body>
+</html>
