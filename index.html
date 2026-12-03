@@ -77,7 +77,7 @@
   .l3 { background: var(--l3); }
   .l4 { background: var(--l4); }
   .none { background: transparent; }
-  #cal { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  #cal, .alt { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
   .buttons button, .buttons a {
     box-sizing: border-box;
@@ -103,7 +103,7 @@
 
   <section class="maps">
     <div class="row">
-      <span class="emoji">🌅</span>
+      <span class="emoji alt" data-alt="e" data-alt-emoji="💤">🌅</span>
       <div class="grid" data-key="a"></div>
     </div>
     <div class="row">
@@ -193,11 +193,22 @@
   }
 
   drawYear();
+  let logData = null;
   drawRolling(null);
   fetch('data.json', { cache: 'no-cache' })
     .then((r) => (r.ok ? r.json() : null))
-    .then((data) => { if (data) drawRolling(data); })
+    .then((data) => { if (data) { logData = data; drawRolling(data); } })
     .catch(() => {});
+
+  // clicking an .alt emoji swaps its row to the other key (and back)
+  document.querySelectorAll('.emoji.alt').forEach((em) => {
+    const grid = em.nextElementSibling;
+    em.addEventListener('click', () => {
+      [em.textContent, em.dataset.altEmoji] = [em.dataset.altEmoji, em.textContent];
+      [grid.dataset.key, em.dataset.alt] = [em.dataset.alt, grid.dataset.key];
+      drawRolling(logData);
+    });
+  });
 
   // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
   const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
