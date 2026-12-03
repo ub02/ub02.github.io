@@ -201,15 +201,17 @@
 
   // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
   const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
-  const F_LO = 30, F_HI = 11000;
+  const F_LO = 30, F_HI = 16000;
   const COLS = 53, ROWS = 7;
   const yearGrid = document.getElementById('year');
   const cal = document.getElementById('cal');
-  // iPhone/iPad can't read the audio, so there the row scrolls the station + track instead of bars
+  // iPhone/iPad don't let the page read the playing audio, so there the bars are computed from the files (calc mode)
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const TEXT = IOS || new URLSearchParams(location.search).has('t');
-  let playing = false, active = false;
+  const Q = new URLSearchParams(location.search);
+  const TEXT = Q.has('t');                      // ?t=1 forces the scrolling text
+  const CALC = !TEXT && (IOS || Q.has('c'));    // ?c=1 forces calc mode anywhere
+  let playing = false, active = false, texting = false;
   let audio = null, hls = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
 
   function paint(idx, cls) {
@@ -222,7 +224,7 @@
     audio.crossOrigin = 'anonymous';
     audio.preload = 'none';
     audio.addEventListener('error', () => { if (playing) stop(); });
-    if (TEXT) return;   // text mode plays through the plain audio element
+    if (TEXT || CALC) return;   // these modes play through the plain audio element
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = ctx.createAnalyser();
     analyser.fftSize = 4096;
@@ -238,13 +240,14 @@
   function load() {
     if (window.Hls && Hls.isSupported()) {
       audio.disableRemotePlayback = true;   // iOS's MSE (ManagedMediaSource) requires this unless an AirPlay source is given
-      hls = new Hls();
+      hls = new Hls(CALC ? { enableWorker: false } : {});   // no worker, so the downloaded bytes stay readable
       hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
         let best = 0;
         d.levels.forEach((l, i) => { if (l.bitrate > d.levels[best].bitrate) best = i; });
         hls.currentLevel = best;   // always the 252 kbps version
       });
       hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && playing) stop(); });
+      if (CALC) hls.on(Hls.Events.FRAG_LOADED, onFrag);
       hls.loadSource(STREAM);
       hls.attachMedia(audio);
     } else {
@@ -253,6 +256,11 @@
   }
 
 
+  // k-th of n log-spaced slices of F_LO..F_HI
+  const sub = (k, n) => {
+    const r = F_HI / F_LO;
+    return [F_LO * Math.pow(r, k / n), F_LO * Math.pow(r, (k + 1) / n)];
+  };
   function bandVal(c) {
     const r = F_HI / F_LO;
     const hz = ctx.sampleRate / analyser.fftSize;
@@ -275,9 +283,14 @@
       active = true;
       fill(yearGrid, Array(COLS * ROWS).fill('l0'));
     }
+    drawCols(bandVal);
+  }
+
+  // equalizer: 53 columns low -> high, height = level
+  function drawCols(valAt) {
     let top = 0;
     for (let c = 0; c < COLS; c++) {
-      const v = bandVal(c);
+      const v = valAt(c);
       if (v > top) top = v;
       const h = Math.round(Math.min(1, v / peak) * ROWS);
       for (let r = 0; r < ROWS; r++) {
@@ -286,6 +299,139 @@
       }
     }
     peak = Math.max(top, peak * 0.997, 0.15);
+  }
+
+  // ---- calc mode: iPhone/iPad don't let the page read the playing audio, so take the same
+  //      10 s files hls.js downloads, decode them, compute the spectrum ourselves, and show
+  //      the frame for the broadcast time we're hearing (each file carries its broadcast time) ----
+  const N = 4096, FPS = 60;
+  const rev = new Uint16Array(N), win = new Float32Array(N);
+  const cosT = new Float32Array(N / 2), sinT = new Float32Array(N / 2);
+  for (let i = 0; i < N; i++) {
+    let r = 0;
+    for (let b = 0, x = i; b < 12; b++, x >>= 1) r = (r << 1) | (x & 1);
+    rev[i] = r;
+    win[i] = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / N) + 0.08 * Math.cos(4 * Math.PI * i / N);   // Blackman, like AnalyserNode
+  }
+  for (let k = 0; k < N / 2; k++) { cosT[k] = Math.cos(2 * Math.PI * k / N); sinT[k] = Math.sin(2 * Math.PI * k / N); }
+  const re = new Float32Array(N), im = new Float32Array(N), sm = new Float32Array(N / 2), cb = new Uint8Array(N / 2);
+  // in-place radix-2 FFT of re (im must start at 0)
+  function fft() {
+    for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { const t = re[i]; re[i] = re[j]; re[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) {
+        for (let k = 0; k < half; k++) {
+          const c = cosT[k * step], sn = sinT[k * step], a = i + k, b = a + half;
+          const tr = c * re[b] + sn * im[b], ti = c * im[b] - sn * re[b];
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+  // the files are MPEG-TS; pull out the AAC audio (ADTS) so the browser can decode it
+  function adts(buf) {
+    const u = new Uint8Array(buf), parts = [];
+    let pmt = -1, apid = -1, len = 0;
+    for (let i = 0; i + 188 <= u.length; i += 188) {
+      if (u[i] !== 0x47) continue;
+      const pid = ((u[i + 1] & 0x1f) << 8) | u[i + 2], pusi = u[i + 1] & 0x40, afc = (u[i + 3] >> 4) & 3;
+      let p = i + 4;
+      if (afc & 2) p += 1 + u[p];
+      if (!(afc & 1) || p >= i + 188) continue;
+      if (pid === 0 && pusi) {
+        p += 1 + u[p];
+        pmt = ((u[p + 10] & 0x1f) << 8) | u[p + 11];
+      } else if (pid === pmt && pusi) {
+        p += 1 + u[p];
+        const end = p + 3 + (((u[p + 1] & 0x0f) << 8) | u[p + 2]) - 4;
+        for (let q = p + 12 + (((u[p + 10] & 0x0f) << 8) | u[p + 11]); q < end; q += 5 + (((u[q + 3] & 0x0f) << 8) | u[q + 4]))
+          if (u[q] === 0x0f && apid < 0) apid = ((u[q + 1] & 0x1f) << 8) | u[q + 2];
+      } else if (pid === apid) {
+        if (pusi) p += 9 + u[p + 8];
+        parts.push(u.subarray(p, i + 188));
+        len += i + 188 - p;
+      }
+    }
+    const out = new Uint8Array(len);
+    let o = 0;
+    for (const x of parts) { out.set(x, o); o += x.length; }
+    return out.buffer;
+  }
+  let segs = [], dec = null, tail = null, lastSn = -1, fails = 0, gen = 0, queue = Promise.resolve(), playFrom = null;
+  const calcInfo = { files: 0, ms: 0 };
+  function decode(b) {
+    if (!dec) dec = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 48000);
+    return new Promise((res, rej) => { const r = dec.decodeAudioData(b, res, rej); if (r && r.catch) r.catch(rej); });
+  }
+  function bandOf(b, hz, c) {
+    const [f0, f1] = sub(c, COLS), a = f0 / hz, e = f1 / hz;
+    if (e - a < 1) {
+      const p = (a + e) / 2, i = Math.floor(p), t = p - i;
+      return ((b[i] || 0) * (1 - t) + (b[i + 1] || 0) * t) / 255;
+    }
+    let m = 0;
+    for (let i = Math.floor(a); i < Math.ceil(e); i++) if (b[i] > m) m = b[i];
+    return m / 255;
+  }
+  async function analyse(ab, sn, t0, g) {
+    const t = performance.now();
+    const n = ab.length, ch = ab.numberOfChannels, sr = ab.sampleRate;
+    const mono = new Float32Array(n);
+    for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+    // put the previous file's last samples in front so the first windows are full
+    const x = new Float32Array(N + n);
+    if (tail && sn === lastSn + 1) x.set(tail, N - tail.length);
+    x.set(mono, N);
+    tail = mono.slice(Math.max(0, n - N));
+    lastSn = sn;
+    const step = sr / FPS, frames = Math.floor(n / step), out = new Float32Array(frames * COLS), hz = sr / N;
+    for (let f = 0; f < frames; f++) {
+      const end = N + Math.round((f + 1) * step);
+      for (let i = 0; i < N; i++) { re[i] = x[end - N + i] * win[i]; im[i] = 0; }
+      fft();
+      for (let k = 0; k < N / 2; k++) {
+        sm[k] = 0.75 * sm[k] + 0.25 * Math.sqrt(re[k] * re[k] + im[k] * im[k]) / N;   // same smoothing as the analyser
+        const db = 20 * Math.log10(sm[k] + 1e-12);
+        cb[k] = Math.max(0, Math.min(255, (db + 110) * 255 / 85));                    // same -110..-25 dB range
+      }
+      for (let c = 0; c < COLS; c++) out[f * COLS + c] = bandOf(cb, hz, c);
+      if (f % 60 === 59) await new Promise((r) => setTimeout(r, 0));   // let the page breathe
+    }
+    if (g !== gen) return;
+    segs.push({ t0, step: 1000 / FPS, frames, out });
+    segs.sort((a, b) => a.t0 - b.t0);
+    while (segs.length > 8) segs.shift();
+    calcInfo.files++;
+    calcInfo.ms = Math.round(performance.now() - t);
+  }
+  function onFrag(_, data) {
+    const f = data.frag;
+    if (f.type !== 'main' || f.programDateTime == null) return;
+    const p = data.payload, g = gen, sn = f.sn, t0 = f.programDateTime;
+    // copy now, before hls.js hands the bytes on; refetch if they're already gone
+    const got = p && p.byteLength ? Promise.resolve(p.slice(0)) : fetch(f.url).then((r) => r.arrayBuffer());
+    queue = queue
+      .then(() => got)
+      .then((b) => decode(adts(b)))
+      .then((ab) => analyse(ab, sn, t0, g))
+      .catch(() => { if (g === gen && ++fails >= 2 && playing && !texting) startText(); });
+  }
+  function frameCalc() {
+    raf = requestAnimationFrame(frameCalc);
+    const d = hls && hls.playingDate;
+    if (!d || audio.paused) return;
+    if (playFrom === null) playFrom = performance.now();
+    const t = d.getTime();
+    let s = null;
+    for (const g of segs) if (t >= g.t0 && t < g.t0 + g.frames * g.step) s = g;
+    if (!s) {
+      if (!active && performance.now() - playFrom > 10000) startText();
+      return;
+    }
+    if (!active) { active = true; fill(yearGrid, Array(COLS * ROWS).fill('l0')); }
+    const f = Math.floor((t - s.t0) / s.step);
+    drawCols((c) => s.out[f * COLS + c]);
   }
 
   // ---- text mode: station + current track scroll across the row ----
@@ -378,6 +524,7 @@
     if (t !== track) { track = t; rebuild(); }
   }
   function startText() {
+    texting = true;
     cancelAnimationFrame(raf);
     fill(yearGrid, Array(COLS * ROWS).fill('l0'));
     track = ''; plays = []; buf = []; nextBuf = null; lastOff = -1;
@@ -408,11 +555,16 @@
     active = false;
     peak = 0.2;
     cal.textContent = '🎵';
+    texting = false;
+    gen++; segs = []; tail = null; lastSn = -1; fails = 0; playFrom = null; sm.fill(0); queue = Promise.resolve();
     load();
     if (ctx) ctx.resume();
     audio.play().catch(() => stop());
     if (TEXT) startText();
-    else raf = requestAnimationFrame(frame);
+    else if (CALC) {
+      if (!hls) startText();   // native HLS playback gives no access to the files
+      else raf = requestAnimationFrame(frameCalc);
+    } else raf = requestAnimationFrame(frame);
   }
   function stop() {
     playing = false;
@@ -420,6 +572,8 @@
     cancelAnimationFrame(raf);
     clearInterval(poll);
     clearInterval(tick);
+    texting = false;
+    gen++; segs = [];
     if (hls) { hls.destroy(); hls = null; }
     if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     cal.textContent = '🗓️';
