@@ -130,6 +130,7 @@
   </div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
 <script>
   const root = document.documentElement;
   const themeBtn = document.getElementById('theme');
@@ -199,22 +200,23 @@
     .catch(() => {});
 
   // ---- radio: only the last row turns into a meter ----
-  const STREAM = 'https://abc.streamguys1.com/live/classicfmvic/icecast.audio';
+  // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
+  const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
   const F_LO = 30, F_HI = 11000;
   const COLS = 53, ROWS = 7;
   const meter = document.getElementById('year');
   const cal = document.getElementById('cal');
   let mode = new URLSearchParams(location.search).get('m') || '1';
   let playing = false;
-  let audio = null, ctx = null, analyser = null, gain = null, bins = null, raf = 0;
-  let peak = 0.2, hist = [], lastShift = 0, range = [], ema = [];
+  let audio = null, ctx = null, analyser = null, gain = null, bins = null, raf = 0, hls = null;
+  let peak = 0.2, hist = [], lastShift = 0, range = [], ema = [], active = false, texting = false, zeroFrom = null;
 
-  // ---- text mode: iPhone/iPad can't read the audio, so the row scrolls the station + track ----
+  // ---- text mode: iPhone/iPad first try the bars; if the audio reads as all zeros, scroll station + track ----
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const TEXT = IOS || new URLSearchParams(location.search).has('t');
+  const TEXT = new URLSearchParams(location.search).has('t');   // ?t=1 forces text mode anywhere
   const STATION = 'ABC CLASSIC';
-  const NOW = 'https://music.abcradio.net.au/api/v1/plays/search.json?limit=1&station=classic';
+  const NOW = 'https://music.abcradio.net.au/api/v1/plays/search.json?limit=5&station=classic';
   const COL_MS = 80;
   // 7-row pixel font, '1' = lit; width = string length
   const G = {
@@ -259,7 +261,7 @@
     }
     return out;
   }
-  let track = '', buf = [], nextBuf = null, t0 = 0, lastOff = -1, poll = 0;
+  let track = '', plays = [], buf = [], nextBuf = null, t0 = 0, lastOff = -1, poll = 0, tick = 0;
   function rebuild() {
     const parts = [[STATION, 4]];
     if (track) parts.push(['  *  ', 2], [track, 3]);
@@ -267,18 +269,50 @@
     for (let i = 0; i < COLS; i++) b.push([Array(ROWS).fill(false), 0]);   // text leaves fully before it re-enters
     if (!buf.length) buf = b; else nextBuf = b;   // swap in at the next loop so it doesn't jump
   }
-  function fetchTrack() {
+  // the last few plays, each with its broadcast start time
+  function fetchPlays() {
     fetch(NOW, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => {
-        const s = j && j.items && j.items[0] && j.items[0].summary;
-        if (!s) return;
-        const who = (s.artist || '').split(', ');
-        const name = who.length === 2 ? who[1] + ' ' + who[0] : (s.artist || '');
-        const t = [name, s.title].filter(Boolean).join(' - ');
-        if (t && t !== track) { track = t; rebuild(); }
+        if (!j || !j.items) return;
+        plays = j.items.map((it) => {
+          const s = it.summary || {};
+          // "Bach, Johann Sebastian | Gounod, Charles" -> "Johann Sebastian Bach / Charles Gounod"
+          const name = (s.artist || '').split(' | ').map((a) => {
+            const w = a.split(', ');
+            return w.length === 2 ? w[1] + ' ' + w[0] : a;
+          }).join(' / ');
+          return { at: new Date(it.played_time), text: [name, s.title].filter(Boolean).join(' - ') };
+        }).filter((p) => p.text && !isNaN(p.at));
+        updateTrack();
       })
       .catch(() => {});
+  }
+  // broadcast time of the sound we're hearing right now
+  function streamDate() {
+    if (hls && hls.playingDate) return hls.playingDate;
+    const s = audio.getStartDate && audio.getStartDate();
+    if (s && !isNaN(s)) return new Date(s.getTime() + audio.currentTime * 1000);
+    return null;
+  }
+  // newest play that had already started at that time
+  function updateTrack() {
+    const d = streamDate() || new Date();
+    let best = null;
+    for (const p of plays) if (p.at <= d && (!best || p.at > best.at)) best = p;
+    const t = best ? best.text : '';
+    if (t !== track) { track = t; rebuild(); }
+  }
+  function startText() {
+    texting = true;
+    cancelAnimationFrame(raf);
+    fill(meter, Array(COLS * ROWS).fill('l0'));
+    track = ''; plays = []; buf = []; nextBuf = null; lastOff = -1;
+    rebuild();
+    fetchPlays();
+    poll = setInterval(fetchPlays, 30000);
+    tick = setInterval(updateTrack, 2000);
+    raf = requestAnimationFrame((t) => { t0 = t; marquee(t); });
   }
   function marquee(t) {
     raf = requestAnimationFrame(marquee);
@@ -301,6 +335,8 @@
     audio.preload = 'none';
     audio.addEventListener('error', () => { if (playing) stop(); });
     if (TEXT) return;   // text mode plays through the plain audio element
+    // iOS: Web Audio is silenced by the ring/silent switch unless the session is "playback"
+    if (navigator.audioSession) navigator.audioSession.type = 'playback';
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     const src = ctx.createMediaElementSource(audio);
     analyser = ctx.createAnalyser();
@@ -367,6 +403,16 @@
   function frame(t) {
     raf = requestAnimationFrame(frame);
     analyser.getByteFrequencyData(bins);
+    if (!active) {
+      if (bins.some((v) => v > 0)) active = true;
+      else {
+        // iPhone/iPad: 3 s of real playback and still all zeros -> the audio can't be read here
+        // (HLS starts at a live offset like 20 s, so measure from the first moment it's actually playing)
+        if (zeroFrom === null) { if (!audio.paused && audio.currentTime > 0) zeroFrom = audio.currentTime; }
+        else if (IOS && audio.currentTime - zeroFrom > 3) startText();
+        return;
+      }
+    }
     if (mode === '1') {
       // equalizer: 53 columns low -> high, height = level
       let top = 0;
@@ -408,24 +454,38 @@
     cal.textContent = '🎵';
     peak = 0.2; hist = []; range = []; ema = []; lastShift = 0;
     fill(meter, Array(COLS * ROWS).fill('l0'));
-    audio.src = STREAM;
-    if (TEXT) {
-      buf = []; nextBuf = null; lastOff = -1;
-      rebuild();
-      fetchTrack();
-      poll = setInterval(fetchTrack, 30000);
-      audio.play().catch(() => stop());
-      raf = requestAnimationFrame((t) => { t0 = t; marquee(t); });
-      return;
-    }
-    ctx.resume();
+    active = false; texting = false; zeroFrom = null;
+    load();
+    if (ctx) ctx.resume();
     audio.play().catch(() => stop());
-    raf = requestAnimationFrame(frame);
+    if (TEXT) startText();
+    else raf = requestAnimationFrame(frame);
+  }
+  // hls.js feeds the 10 s files to the player itself (MSE), which keeps the audio readable;
+  // without MSE (older iOS) Safari plays the HLS stream natively
+  function load() {
+    if (window.Hls && Hls.isSupported()) {
+      audio.disableRemotePlayback = true;   // iOS's MSE (ManagedMediaSource) requires this unless an AirPlay source is given
+      hls = new Hls();
+      hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
+        let best = 0;
+        d.levels.forEach((l, i) => { if (l.bitrate > d.levels[best].bitrate) best = i; });
+        hls.currentLevel = best;   // always the 252 kbps version
+      });
+      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && playing) stop(); });
+      hls.loadSource(STREAM);
+      hls.attachMedia(audio);
+    } else {
+      audio.src = STREAM;
+    }
   }
   function stop() {
     playing = false;
+    texting = false;
     cancelAnimationFrame(raf);
     clearInterval(poll);
+    clearInterval(tick);
+    if (hls) { hls.destroy(); hls = null; }
     if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     cal.textContent = '🗓️';
     drawYear();
