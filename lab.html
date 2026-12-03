@@ -209,12 +209,12 @@
   let mode = new URLSearchParams(location.search).get('m') || '1';
   let playing = false;
   let audio = null, ctx = null, analyser = null, gain = null, bins = null, raf = 0, hls = null;
-  let peak = 0.2, hist = [], lastShift = 0, range = [], ema = [], active = false, texting = false, zeroFrom = null;
+  let peak = 0.2, hist = [], lastShift = 0, range = [], ema = [], active = false, texting = false;
 
-  // ---- text mode: iPhone/iPad first try the bars; if the audio reads as all zeros, scroll station + track ----
+  // ---- text mode: iPhone/iPad can't read the audio (tested with HLS too), so the row scrolls station + track ----
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
-  const TEXT = new URLSearchParams(location.search).has('t');   // ?t=1 forces text mode anywhere
+  const TEXT = IOS || new URLSearchParams(location.search).has('t');   // ?t=1 forces text mode anywhere
   const STATION = 'ABC CLASSIC';
   const NOW = 'https://music.abcradio.net.au/api/v1/plays/search.json?limit=5&station=classic';
   const COL_MS = 80;
@@ -404,14 +404,8 @@
     raf = requestAnimationFrame(frame);
     analyser.getByteFrequencyData(bins);
     if (!active) {
-      if (bins.some((v) => v > 0)) active = true;
-      else {
-        // iPhone/iPad: 3 s of real playback and still all zeros -> the audio can't be read here
-        // (HLS starts at a live offset like 20 s, so measure from the first moment it's actually playing)
-        if (zeroFrom === null) { if (!audio.paused && audio.currentTime > 0) zeroFrom = audio.currentTime; }
-        else if (IOS && audio.currentTime - zeroFrom > 3) startText();
-        return;
-      }
+      if (!bins.some((v) => v > 0)) return;
+      active = true;
     }
     if (mode === '1') {
       // equalizer: 53 columns low -> high, height = level
@@ -454,14 +448,14 @@
     cal.textContent = '🎵';
     peak = 0.2; hist = []; range = []; ema = []; lastShift = 0;
     fill(meter, Array(COLS * ROWS).fill('l0'));
-    active = false; texting = false; zeroFrom = null;
+    active = false; texting = false;
     load();
     if (ctx) ctx.resume();
     audio.play().catch(() => stop());
     if (TEXT) startText();
     else raf = requestAnimationFrame(frame);
   }
-  // hls.js feeds the 10 s files to the player itself (MSE), which keeps the audio readable;
+  // hls.js feeds the 10 s files to the player itself (MSE), since Chrome can't play HLS on its own;
   // without MSE (older iOS) Safari plays the HLS stream natively
   function load() {
     if (window.Hls && Hls.isSupported()) {

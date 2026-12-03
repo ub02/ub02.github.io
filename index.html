@@ -130,6 +130,7 @@
   </div>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
 <script>
   const root = document.documentElement;
   const themeBtn = document.getElementById('theme');
@@ -198,19 +199,30 @@
     .then((data) => { if (data) drawRolling(data); })
     .catch(() => {});
 
-  const STREAM = 'https://abc.streamguys1.com/live/classicfmvic/icecast.audio';
+  // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
+  const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
   const F_LO = 30, F_HI = 11000;
   const COLS = 53, ROWS = 7;
   const yearGrid = document.getElementById('year');
   const cal = document.getElementById('cal');
+  // iPhone/iPad can't read the audio, so there the row scrolls the station + track instead of bars
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const TEXT = IOS || new URLSearchParams(location.search).has('t');
   let playing = false, active = false;
-  let audio = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
+  let audio = null, hls = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
+
+  function paint(idx, cls) {
+    const s = yearGrid.children[idx];
+    if (s && s.className !== cls) s.className = cls;
+  }
 
   function setup() {
     audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.preload = 'none';
     audio.addEventListener('error', () => { if (playing) stop(); });
+    if (TEXT) return;   // text mode plays through the plain audio element
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = ctx.createAnalyser();
     analyser.fftSize = 4096;
@@ -221,6 +233,25 @@
     analyser.connect(ctx.destination);
     bins = new Uint8Array(analyser.frequencyBinCount);
   }
+  // hls.js feeds the 10 s files to the player itself (MSE), since Chrome can't play HLS on its own;
+  // without MSE (older iOS) Safari plays the HLS stream natively
+  function load() {
+    if (window.Hls && Hls.isSupported()) {
+      audio.disableRemotePlayback = true;   // iOS's MSE (ManagedMediaSource) requires this unless an AirPlay source is given
+      hls = new Hls();
+      hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
+        let best = 0;
+        d.levels.forEach((l, i) => { if (l.bitrate > d.levels[best].bitrate) best = i; });
+        hls.currentLevel = best;   // always the 252 kbps version
+      });
+      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && playing) stop(); });
+      hls.loadSource(STREAM);
+      hls.attachMedia(audio);
+    } else {
+      audio.src = STREAM;
+    }
+  }
+
 
   function bandVal(c) {
     const r = F_HI / F_LO;
@@ -251,12 +282,124 @@
       const h = Math.round(Math.min(1, v / peak) * ROWS);
       for (let r = 0; r < ROWS; r++) {
         const k = ROWS - 1 - r;
-        const cls = k < h ? 'l' + (1 + Math.floor(k * 4 / ROWS)) : 'l0';
-        const s = yearGrid.children[c * ROWS + r];
-        if (s.className !== cls) s.className = cls;
+        paint(c * ROWS + r, k < h ? 'l' + (1 + Math.floor(k * 4 / ROWS)) : 'l0');
       }
     }
     peak = Math.max(top, peak * 0.997, 0.15);
+  }
+
+  // ---- text mode: station + current track scroll across the row ----
+  const STATION = 'ABC CLASSIC';
+  const NOW = 'https://music.abcradio.net.au/api/v1/plays/search.json?limit=5&station=classic';
+  const COL_MS = 80;
+  // 7-row pixel font, '1' = lit; width = string length
+  const G = {
+    A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110',
+    C: '01110 10001 10000 10000 10000 10001 01110', D: '11100 10010 10001 10001 10001 10010 11100',
+    E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000',
+    G: '01110 10001 10000 10111 10001 10001 01111', H: '10001 10001 10001 11111 10001 10001 10001',
+    I: '111 010 010 010 010 010 111',              J: '00111 00010 00010 00010 00010 10010 01100',
+    K: '10001 10010 10100 11000 10100 10010 10001', L: '10000 10000 10000 10000 10000 10000 11111',
+    M: '10001 11011 10101 10101 10001 10001 10001', N: '10001 10001 11001 10101 10011 10001 10001',
+    O: '01110 10001 10001 10001 10001 10001 01110', P: '11110 10001 10001 11110 10000 10000 10000',
+    Q: '01110 10001 10001 10001 10101 10010 01101', R: '11110 10001 10001 11110 10100 10010 10001',
+    S: '01111 10000 10000 01110 00001 00001 11110', T: '11111 00100 00100 00100 00100 00100 00100',
+    U: '10001 10001 10001 10001 10001 10001 01110', V: '10001 10001 10001 10001 10001 01010 00100',
+    W: '10001 10001 10001 10101 10101 10101 01010', X: '10001 10001 01010 00100 01010 10001 10001',
+    Y: '10001 10001 10001 01010 00100 00100 00100', Z: '11111 00001 00010 00100 01000 10000 11111',
+    0: '01110 10001 10011 10101 11001 10001 01110', 1: '010 110 010 010 010 010 111',
+    2: '01110 10001 00001 00010 00100 01000 11111', 3: '11111 00010 00100 00010 00001 10001 01110',
+    4: '00010 00110 01010 10010 11111 00010 00010', 5: '11111 10000 11110 00001 00001 10001 01110',
+    6: '00110 01000 10000 11110 10001 10001 01110', 7: '11111 00001 00010 00100 01000 01000 01000',
+    8: '01110 10001 10001 01110 10001 10001 01110', 9: '01110 10001 10001 01111 00001 00010 01100',
+    ' ': '000 000 000 000 000 000 000', '.': '0 0 0 0 0 0 1', ',': '00 00 00 00 00 01 10',
+    '-': '000 000 000 111 000 000 000', ':': '0 1 0 0 0 1 0', "'": '1 1 0 0 0 0 0',
+    '(': '01 10 10 10 10 10 01', ')': '10 01 01 01 01 01 10', '!': '1 1 1 1 1 0 1',
+    '/': '00001 00010 00010 00100 01000 01000 10000', '&': '01100 10010 10100 01000 10101 10010 01101',
+    '?': '01110 10001 00001 00010 00100 00000 00100', '*': '0 0 0 1 0 0 0',
+  };
+  const clean = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'SS').replace(/[øØ]/g, 'O').replace(/[æÆ]/g, 'AE')
+    .replace(/[–—]/g, '-').replace(/[‘’`]/g, "'").replace(/[“”"]/g, "'").toUpperCase();
+  // text -> list of columns; each column = [7 bits, level]
+  function strip(parts) {
+    const out = [];
+    for (const [txt, lv] of parts) {
+      for (const ch of clean(txt)) {
+        const g = G[ch];
+        if (!g) continue;
+        const rows = g.split(' ');
+        for (let x = 0; x < rows[0].length; x++) out.push([rows.map((r) => r[x] === '1'), lv]);
+        out.push([Array(ROWS).fill(false), 0]);
+      }
+    }
+    return out;
+  }
+  let track = '', plays = [], buf = [], nextBuf = null, t0 = 0, lastOff = -1, poll = 0, tick = 0;
+  function rebuild() {
+    const parts = [[STATION, 4]];
+    if (track) parts.push(['  *  ', 2], [track, 3]);
+    const b = strip(parts);
+    for (let i = 0; i < COLS; i++) b.push([Array(ROWS).fill(false), 0]);   // text leaves fully before it re-enters
+    if (!buf.length) buf = b; else nextBuf = b;   // swap in at the next loop so it doesn't jump
+  }
+  // the last few plays, each with its broadcast start time
+  function fetchPlays() {
+    fetch(NOW, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || !j.items) return;
+        plays = j.items.map((it) => {
+          const s = it.summary || {};
+          // "Bach, Johann Sebastian | Gounod, Charles" -> "Johann Sebastian Bach / Charles Gounod"
+          const name = (s.artist || '').split(' | ').map((a) => {
+            const w = a.split(', ');
+            return w.length === 2 ? w[1] + ' ' + w[0] : a;
+          }).join(' / ');
+          return { at: new Date(it.played_time), text: [name, s.title].filter(Boolean).join(' - ') };
+        }).filter((p) => p.text && !isNaN(p.at));
+        updateTrack();
+      })
+      .catch(() => {});
+  }
+  // broadcast time of the sound we're hearing right now
+  function streamDate() {
+    if (hls && hls.playingDate) return hls.playingDate;
+    const s = audio.getStartDate && audio.getStartDate();
+    if (s && !isNaN(s)) return new Date(s.getTime() + audio.currentTime * 1000);
+    return null;
+  }
+  // newest play that had already started at that time
+  function updateTrack() {
+    const d = streamDate() || new Date();
+    let best = null;
+    for (const p of plays) if (p.at <= d && (!best || p.at > best.at)) best = p;
+    const t = best ? best.text : '';
+    if (t !== track) { track = t; rebuild(); }
+  }
+  function startText() {
+    cancelAnimationFrame(raf);
+    fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+    track = ''; plays = []; buf = []; nextBuf = null; lastOff = -1;
+    rebuild();
+    fetchPlays();
+    poll = setInterval(fetchPlays, 30000);
+    tick = setInterval(updateTrack, 2000);
+    raf = requestAnimationFrame((t) => { t0 = t; marquee(t); });
+  }
+  function marquee(t) {
+    raf = requestAnimationFrame(marquee);
+    const n = Math.floor((t - t0) / COL_MS);
+    if (n === lastOff) return;
+    lastOff = n;
+    let off = n % buf.length;
+    if (off === 0 && nextBuf) { buf = nextBuf; nextBuf = null; t0 = t; lastOff = 0; off = 0; }
+    // start with the text entering from the right edge
+    for (let c = 0; c < COLS; c++) {
+      const i = off + c - COLS;
+      const col = i >= 0 ? buf[i % buf.length] : null;
+      for (let r = 0; r < ROWS; r++) paint(c * ROWS + r, col && col[0][r] ? 'l' + col[1] : 'l0');
+    }
   }
 
   function play() {
@@ -265,15 +408,19 @@
     active = false;
     peak = 0.2;
     cal.textContent = '🎵';
-    audio.src = STREAM;
-    ctx.resume();
+    load();
+    if (ctx) ctx.resume();
     audio.play().catch(() => stop());
-    raf = requestAnimationFrame(frame);
+    if (TEXT) startText();
+    else raf = requestAnimationFrame(frame);
   }
   function stop() {
     playing = false;
     active = false;
     cancelAnimationFrame(raf);
+    clearInterval(poll);
+    clearInterval(tick);
+    if (hls) { hls.destroy(); hls = null; }
     if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     cal.textContent = '🗓️';
     drawYear();
