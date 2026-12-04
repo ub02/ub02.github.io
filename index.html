@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>ÜB</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -17,6 +18,21 @@
     --l2: #FFB066;
     --l3: #FF8A1F;
     --l4: #F26B00;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141414;
+      --border: #333333;
+      --placeholder: #1F1F1F;
+      --bulb-bg: #2A2A2A;
+      --l0: #242424;
+      --l1: #5C3214;
+      --l2: #9A4E12;
+      --l3: #E06A0A;
+      --l4: #FF8A1F;
+      color-scheme: dark;
+    }
   }
   :root[data-theme="dark"] {
     --bg: #141414;
@@ -28,6 +44,7 @@
     --l2: #9A4E12;
     --l3: #E06A0A;
     --l4: #FF8A1F;
+    color-scheme: dark;
   }
   html, body { margin: 0; background: var(--bg); }
   body {
