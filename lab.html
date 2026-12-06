@@ -127,16 +127,6 @@
   .grid .l3, .grid .l4 { z-index: 1; }
   .lab { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
   .lab .br { flex-basis: 100%; height: 0; }
-  /* lab: photo backlight (dark only); a static layer, only its opacity changes on theme switch */
-  .hero-wrap { position: relative; isolation: isolate; }
-  .hero-wrap::before {
-    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 4px;
-    box-shadow: 0 0 20px 4px rgba(255, 255, 255, 0.4);
-    opacity: 0; transition: opacity 0.2s ease; will-change: opacity; pointer-events: none;
-  }
-  :root[data-theme="dark"] .hero-wrap::before { opacity: 0.85; }
-  :root[data-b="10"] .hero-wrap::before { box-shadow: 0 0 10px 4px rgba(255, 255, 255, 0.4); }
-  :root[data-b="0"] .hero-wrap::before { box-shadow: none; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
@@ -144,7 +134,7 @@
 </head>
 <body>
 <main>
-  <div class="hero-wrap"><img class="hero" src="hero.jpg" alt="mel"></div>
+  <img class="hero" src="hero.jpg" alt="mel">
 
   <section class="maps">
     <div class="row">
@@ -179,10 +169,6 @@
     <button type="button" data-g="1">✨1</button>
     <button type="button" data-g="2">✨2</button>
     <button type="button" data-g="3">✨3</button>
-    <span class="br"></span>
-    <button type="button" data-b="0">0</button>
-    <button type="button" data-b="10">10</button>
-    <button type="button" data-b="20">20</button>
   </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
@@ -219,12 +205,6 @@
   }
   setP(['0', 'a', 'b', 'c'].includes(q.get('p')) ? q.get('p') : 'b');
   setGlow(['0', '1', '2', '3'].includes(q.get('g')) ? q.get('g') : '2');
-  function setB(v) {
-    root.dataset.b = v;
-    document.querySelectorAll('#lab [data-b]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.b === v)));
-  }
-  setB(['0', '10', '20'].includes(q.get('b')) ? q.get('b') : '20');
-  document.querySelectorAll('#lab [data-b]').forEach((b) => b.addEventListener('click', () => setB(b.dataset.b)));
   document.querySelectorAll('#lab [data-p]').forEach((b) => b.addEventListener('click', () => setP(b.dataset.p)));
   document.querySelectorAll('#lab [data-g]').forEach((b) => b.addEventListener('click', () => setGlow(b.dataset.g)));
   themeBtn.addEventListener('click', () => {
