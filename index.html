@@ -92,6 +92,8 @@
     :root:not([data-theme="light"]) .grid { filter: url(#glow); }
   }
   :root[data-theme="dark"] .grid { filter: url(#glow); }
+  /* the glow stays inside the grid's own box (padding), so iPhone Safari clears it when it repaints the grid */
+  .grid { padding: 10px; margin: -10px; pointer-events: none; }
   #year.radio { filter: none; }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
@@ -146,7 +148,7 @@
     </div>
   </section>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
+    <filter id="glow" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
       <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.2 1.2 0 0 -1.1" result="bright"/>
       <feGaussianBlur in="bright" stdDeviation="3" result="blur"/>
       <feBlend in="blur" in2="SourceGraphic" mode="screen"/>
