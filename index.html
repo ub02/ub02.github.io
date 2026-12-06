@@ -27,10 +27,10 @@
       --placeholder: #1F1F1F;
       --bulb-bg: #2A2A2A;
       --l0: #242424;
-      --l1: #5C3214;
-      --l2: #9A4E12;
-      --l3: #E06A0A;
-      --l4: #FF8A1F;
+      --l1: #5A2600;
+      --l2: #A84400;
+      --l3: #FF6A00;
+      --l4: #FF9E2C;
       color-scheme: dark;
     }
   }
@@ -40,10 +40,10 @@
     --placeholder: #1F1F1F;
     --bulb-bg: #2A2A2A;
     --l0: #242424;
-    --l1: #5C3214;
-    --l2: #9A4E12;
-    --l3: #E06A0A;
-    --l4: #FF8A1F;
+    --l1: #5A2600;
+    --l2: #A84400;
+    --l3: #FF6A00;
+    --l4: #FF9E2C;
     color-scheme: dark;
   }
   html, body { margin: 0; background: var(--bg); }
@@ -88,6 +88,10 @@
     gap: clamp(1px, 0.45vw, 3px);
   }
   .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .grid { filter: url(#glow); }
+  }
+  :root[data-theme="dark"] .grid { filter: url(#glow); }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
   .l2 { background: var(--l2); }
@@ -140,6 +144,13 @@
       <div class="grid" id="year"></div>
     </div>
   </section>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
+      <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.2 1.2 0 0 -1.1" result="bright"/>
+      <feGaussianBlur in="bright" stdDeviation="3" result="blur"/>
+      <feBlend in="blur" in2="SourceGraphic" mode="screen"/>
+    </filter>
+  </svg>
 
   <div class="buttons">
     <a href="https://www.instagram.com/ub0200/" target="_blank" rel="noopener">📷</a>
