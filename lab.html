@@ -136,6 +136,7 @@
   }
   :root[data-theme="dark"] .hero-wrap::before { opacity: 0.85; }
   :root[data-b="10"] .hero-wrap::before { box-shadow: 0 0 10px 4px rgba(255, 255, 255, 0.4); }
+  :root[data-b="0"] .hero-wrap::before { box-shadow: none; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
@@ -179,6 +180,7 @@
     <button type="button" data-g="2">✨2</button>
     <button type="button" data-g="3">✨3</button>
     <span class="br"></span>
+    <button type="button" data-b="0">0</button>
     <button type="button" data-b="10">10</button>
     <button type="button" data-b="20">20</button>
   </div>
@@ -221,7 +223,7 @@
     root.dataset.b = v;
     document.querySelectorAll('#lab [data-b]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.b === v)));
   }
-  setB(q.get('b') === '10' ? '10' : '20');
+  setB(['0', '10', '20'].includes(q.get('b')) ? q.get('b') : '20');
   document.querySelectorAll('#lab [data-b]').forEach((b) => b.addEventListener('click', () => setB(b.dataset.b)));
   document.querySelectorAll('#lab [data-p]').forEach((b) => b.addEventListener('click', () => setP(b.dataset.p)));
   document.querySelectorAll('#lab [data-g]').forEach((b) => b.addEventListener('click', () => setGlow(b.dataset.g)));
