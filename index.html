@@ -79,10 +79,17 @@
     gap: clamp(1px, 0.45vw, 3px);
   }
   .grid span { position: relative; aspect-ratio: 1 / 1; border-radius: 20%; }
-  /* dark glow: each bright cell carries its own (same on every device; repaints cleanly while the radio runs) */
-  .grid .l3, .grid .l4 { z-index: 1; }
-  :root[data-theme="dark"] .l3 { box-shadow: 0 0 6px rgba(255, 106, 0, 0.67); }
-  :root[data-theme="dark"] .l4 { box-shadow: 0 0 6px rgba(255, 158, 44, 0.84); }
+  /* dark glow: each row has a twin layer holding only its l3/l4 cells, blurred once for the whole row,
+     sitting over the dim cells and under the bright ones (same on every device) */
+  .row { isolation: isolate; }
+  .row > .emoji { grid-area: 1 / 1; }
+  .row > .grid { grid-area: 1 / 2; }
+  .grid .l3, .grid .l4 { z-index: 2; }
+  .grid.glow { display: none; position: relative; z-index: 1; pointer-events: none; filter: blur(3px); }
+  :root[data-theme="dark"] .grid.glow { display: grid; }
+  .glow span { background: transparent; }
+  .glow .l3 { background: rgba(255, 106, 0, 0.67); }
+  .glow .l4 { background: rgba(255, 158, 44, 0.84); }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
   .l2 { background: var(--l2); }
@@ -117,22 +124,27 @@
     <div class="row">
       <span class="emoji alt" data-alt="e" data-alt-emoji="💤">🌅</span>
       <div class="grid" data-key="a"></div>
+      <div class="grid glow" aria-hidden="true"></div>
     </div>
     <div class="row">
       <span class="emoji">🥋</span>
       <div class="grid" data-key="b"></div>
+      <div class="grid glow" aria-hidden="true"></div>
     </div>
     <div class="row">
       <span class="emoji alt" data-alt="d" data-alt-emoji="🪙">💻</span>
       <div class="grid" data-key="c"></div>
+      <div class="grid glow" aria-hidden="true"></div>
     </div>
     <div class="row">
       <span class="emoji">🪩</span>
       <div class="grid" data-key="f"></div>
+      <div class="grid glow" aria-hidden="true"></div>
     </div>
     <div class="row">
       <span class="emoji" id="cal">🗓️</span>
       <div class="grid" id="year"></div>
+      <div class="grid glow" aria-hidden="true"></div>
     </div>
   </section>
 
@@ -163,14 +175,17 @@
   const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
   const mondayIndex = (d) => (d.getDay() + 6) % 7;
 
+  // draws a row and its glow twin (the next element) with the same cells
   function fill(grid, classes) {
-    const frag = document.createDocumentFragment();
+    const frag = document.createDocumentFragment(), twin = document.createDocumentFragment();
     for (const c of classes) {
       const s = document.createElement('span');
       s.className = c;
       frag.appendChild(s);
+      twin.appendChild(s.cloneNode());
     }
     grid.replaceChildren(frag);
+    grid.nextElementSibling.replaceChildren(twin);
   }
 
   const start = addDays(today, -mondayIndex(today) - 52 * 7);
@@ -229,6 +244,7 @@
   const F_LO = 30, F_HI = 16000;
   const COLS = 53, ROWS = 7;
   const yearGrid = document.getElementById('year');
+  const yearGlow = yearGrid.nextElementSibling;
   const cal = document.getElementById('cal');
   const Q = new URLSearchParams(location.search);
   const TEXT = Q.has('t');                      // ?t=1 forces the scrolling text
@@ -239,7 +255,7 @@
 
   function paint(idx, cls) {
     const s = yearGrid.children[idx];
-    if (s && s.className !== cls) s.className = cls;
+    if (s && s.className !== cls) { s.className = cls; yearGlow.children[idx].className = cls; }
   }
 
   function setup() {
