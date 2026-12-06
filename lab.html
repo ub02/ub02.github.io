@@ -184,6 +184,10 @@
     <button type="button" data-g="4">✨4</button>
     <button type="button" data-g="5">✨5</button>
   </div>
+  <div class="lab">
+    <button type="button" id="diagCopy">📋</button>
+    <button type="button" id="diagClear">🗑</button>
+  </div>
   <pre class="diag" id="diag"></pre>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
@@ -341,14 +345,15 @@
     audio.addEventListener('error', () => { diag('audio error ' + (audio.error ? audio.error.code : '?')); if (playing) stop(); });
     audio.addEventListener('waiting', () => {
       if (!playing) return;
-      stallAt = performance.now();
-      diag((started ? 'WAITING (sound stops)' : 'loading') + ' · buf ' + ahead().toFixed(1) + 's');
+      if (!started) return diag('loading');
+      diag('SOUND STOPPED · buf ' + ahead().toFixed(1) + 's');
+      openIncident('sound stopped');
+      incident.soundStopped = true;
     });
-    audio.addEventListener('stalled', () => { if (playing) diag('stalled (no data arriving) · buf ' + ahead().toFixed(1) + 's'); });
+    audio.addEventListener('stalled', () => { if (playing) netEvent('stalled', 'no data arriving'); });
     audio.addEventListener('playing', () => {
-      const s = stallAt ? ' after ' + ((performance.now() - stallAt) / 1000).toFixed(1) + 's' : '';
-      diag((started ? 'resumed' : 'sound starts') + s);
-      stallAt = 0; started = true;
+      if (!started) { started = true; return diag('sound starts'); }
+      if (incident && incident.soundStopped) closeIncident();
     });
     if (TEXT || CALC) return;   // these modes play through the plain audio element
     ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -373,17 +378,17 @@
         hls.currentLevel = best;   // always the 252 kbps version
       });
       hls.on(Hls.Events.ERROR, (_, d) => {
-        diag('hls ' + (d.fatal ? 'FATAL ' : '') + d.type + ' / ' + d.details + (d.response && d.response.code ? ' (' + d.response.code + ')' : '') + ' · buf ' + ahead().toFixed(1) + 's');
+        netEvent('error', (d.fatal ? 'FATAL ' : '') + d.details + (d.response && d.response.code ? ' (' + d.response.code + ')' : ''));
         if (d.fatal && playing) stop();
       });
       hls.on(Hls.Events.FRAG_LOADED, (_, d) => {
         const st = d.frag.stats;
         lastFrag = st ? Math.round(st.loading.end - st.loading.start) : -1;
-        if (lastFrag > 3000) diag('slow file #' + d.frag.sn + ' ' + lastFrag + 'ms');
+        netEvent('file', '#' + d.frag.sn, lastFrag);
       });
       hls.on(Hls.Events.LEVEL_LOADED, (_, d) => {
         const st = d.stats, ms = st ? Math.round(st.loading.end - st.loading.start) : -1;
-        if (ms > 3000) diag('slow playlist ' + ms + 'ms');
+        netEvent('list', '', ms);
       });
       if (CALC) hls.on(Hls.Events.FRAG_LOADED, onFrag);
       hls.loadSource(STREAM);
@@ -687,29 +692,100 @@
     }
   }
 
-  // ---- lab: radio diagnostics (kept in this browser so a reload doesn't lose them) ----
+  // ---- lab: radio diagnostics ----
+  // Every second the buffer is sampled. When the sound stops (or the buffer falls under 2 s) an incident
+  // opens with the last 60 s of samples and downloads; it closes when the sound is back, and is kept in
+  // this browser (last 20), so nobody has to watch the screen.
   const diagEl = document.getElementById('diag');
-  let diagLines = JSON.parse(localStorage.getItem('radioDiag') || '[]'), stallAt = 0, lastFrag = -1, started = false;
+  const load_ = (k) => JSON.parse(localStorage.getItem(k) || '[]');
+  let diagLines = load_('radioDiag'), incidents = load_('radioIncidents');
+  let samples = [], net = [], incident = null, lastFrag = -1, started = false;
+  const clock = () => new Date().toTimeString().slice(0, 8);
+  const sec = () => Math.round(performance.now() / 100) / 10;
   function ahead() {
     if (!audio) return 0;
     const b = audio.buffered, t = audio.currentTime;
     for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
     return 0;
   }
+  function diag(msg) {
+    diagLines.push(clock() + ' ' + msg);
+    diagLines = diagLines.slice(-40);
+    localStorage.setItem('radioDiag', JSON.stringify(diagLines));
+    renderDiag();
+  }
+  function netEvent(kind, what, ms) {
+    const e = { t: sec(), at: clock(), kind, what, ms };
+    net.push(e);
+    while (net.length && net[0].t < e.t - 120) net.shift();
+    if (incident) incident.net.push(e);
+    if (kind === 'error' || kind === 'stalled' || ms > 3000) diag(kind + ' ' + what + (ms != null ? ' ' + ms + 'ms' : ''));
+  }
+  function openIncident(why) {
+    if (incident) return;
+    const now = sec();
+    incident = {
+      at: clock(), why, t: now, mode: TEXT ? 'text' : CALC ? 'calc' : 'analyser', glow: root.dataset.glow,
+      online: navigator.onLine, soundStopped: false,
+      before: samples.filter((x) => x.t >= now - 60).map((x) => x.buf),
+      net: net.filter((x) => x.t >= now - 90), during: [],
+    };
+  }
+  function closeIncident(how) {
+    if (!incident) return;
+    incident.secs = Math.round((sec() - incident.t) * 10) / 10;
+    incident.end = how || (incident.soundStopped ? 'sound back' : 'buffer recovered');
+    incidents.push(incident);
+    incidents = incidents.slice(-20);
+    localStorage.setItem('radioIncidents', JSON.stringify(incidents));
+    diag((incident.soundStopped ? 'sound back after ' : 'low buffer over after ') + incident.secs + 's');
+    incident = null;
+  }
+  setInterval(() => {
+    if (!playing || !audio) return;
+    const buf = Math.round(ahead() * 10) / 10;
+    samples.push({ t: sec(), buf });
+    while (samples.length > 90) samples.shift();
+    if (incident) {
+      incident.during.push(buf);
+      if (!incident.soundStopped && buf > 5) closeIncident();
+    } else if (started && !audio.paused && buf < 2) {
+      diag('buffer under 2s');
+      openIncident('buffer under 2s');
+    }
+    renderDiag();
+  }, 1000);
+  function summary(x, i) {
+    const files = x.net.filter((e) => e.kind === 'file' && e.ms >= 0);
+    const slow = files.reduce((m, e) => (e.ms > (m ? m.ms : -1) ? e : m), null);
+    const avg = files.length ? Math.round(files.reduce((a, e) => a + e.ms, 0) / files.length) : '-';
+    const errs = {};
+    x.net.filter((e) => e.kind === 'error' || e.kind === 'stalled').forEach((e) => { const k = e.what || e.kind; errs[k] = (errs[k] || 0) + 1; });
+    const trail = x.before.filter((_, j, a) => (a.length - 1 - j) % 5 === 0).map((v) => Math.round(v)).join(' ');
+    return '#' + (i + 1) + ' ' + x.at + ' ' + x.why + ' -> ' + (x.end || 'open') + ' ' + (x.secs != null ? x.secs + 's' : '') +
+      ' (' + x.mode + ' · glow ' + x.glow + (x.online ? '' : ' · OFFLINE') + ')\n' +
+      '   buf, last 60s every 5s: ' + (trail || '-') + '\n' +
+      '   files ' + files.length + ' · avg ' + avg + 'ms · slowest ' + (slow ? slow.ms + 'ms ' + slow.what + ' at ' + slow.at : '-') +
+      (Object.keys(errs).length ? ' · ' + Object.entries(errs).map(([k, n]) => k + '×' + n).join(', ') : '');
+  }
   function renderDiag() {
     const head = playing
       ? 'buf ' + ahead().toFixed(1) + 's · behind live ' + (hls && hls.latency ? hls.latency.toFixed(0) + 's' : '-') + ' · last file ' + lastFrag + 'ms' + (navigator.onLine ? '' : ' · OFFLINE')
       : 'radio off';
-    diagEl.textContent = head + '\n' + diagLines.slice().reverse().join('\n');
+    const list = incidents.map(summary).reverse();
+    diagEl.textContent = head + '\n\nincidents: ' + incidents.length + (incident ? ' (+1 now)' : '') + '\n' + list.join('\n') +
+      '\n\nlog:\n' + diagLines.slice().reverse().join('\n');
   }
-  function diag(msg) {
-    diagLines.push(new Date().toTimeString().slice(0, 8) + ' ' + msg);
-    diagLines = diagLines.slice(-60);
-    localStorage.setItem('radioDiag', JSON.stringify(diagLines));
+  document.getElementById('diagCopy').addEventListener('click', () => {
+    const text = incidents.map(summary).join('\n') + '\n\n' + JSON.stringify(incidents);
+    navigator.clipboard.writeText(text).then(() => diag('copied ' + incidents.length + ' incidents'), () => diag('copy failed'));
+  });
+  document.getElementById('diagClear').addEventListener('click', () => {
+    incidents = []; diagLines = [];
+    localStorage.removeItem('radioIncidents'); localStorage.removeItem('radioDiag');
     renderDiag();
-  }
-  setInterval(() => { if (playing) renderDiag(); }, 1000);
-  window.addEventListener('offline', () => diag('browser went OFFLINE'));
+  });
+  window.addEventListener('offline', () => netEvent('error', 'browser offline'));
   window.addEventListener('online', () => diag('browser back online'));
   renderDiag();
 
@@ -721,7 +797,7 @@
     cal.textContent = '🎵';
     texting = false;
     gen++; segs = []; tail = null; lastSn = -1; fails = 0; playFrom = null; sm.fill(0); queue = Promise.resolve();
-    stallAt = 0; lastFrag = -1; started = false; window.labRadioOn = true;
+    lastFrag = -1; started = false; samples = []; net = []; incident = null; window.labRadioOn = true;
     diag('play · ' + (TEXT ? 'text' : CALC ? 'calc' : 'analyser') + ' mode · glow ' + root.dataset.glow + (window.Hls && Hls.isSupported() ? '' : ' · native HLS'));
     load();
     if (ctx) ctx.resume();
@@ -733,6 +809,7 @@
     } else raf = requestAnimationFrame(frame);
   }
   function stop() {
+    if (incident) closeIncident('radio stopped');
     diag('stop');
     window.labRadioOn = false;
     playing = false;
