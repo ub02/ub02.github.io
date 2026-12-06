@@ -92,6 +92,7 @@
     :root:not([data-theme="light"]) .grid { filter: url(#glow); }
   }
   :root[data-theme="dark"] .grid { filter: url(#glow); }
+  #year.radio { filter: none; }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
   .l2 { background: var(--l2); }
@@ -320,7 +321,7 @@
       // switch the row only once real data arrives; otherwise it stays as is
       if (!bins.some((v) => v > 0)) return;
       active = true;
-      fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+      yearGrid.classList.add('radio'); fill(yearGrid, Array(COLS * ROWS).fill('l0'));
     }
     drawCols(bandVal);
   }
@@ -468,7 +469,7 @@
       if (!active && performance.now() - playFrom > 10000) startText();
       return;
     }
-    if (!active) { active = true; fill(yearGrid, Array(COLS * ROWS).fill('l0')); }
+    if (!active) { active = true; yearGrid.classList.add('radio'); fill(yearGrid, Array(COLS * ROWS).fill('l0')); }
     const f = Math.floor((t - s.t0) / s.step);
     drawCols((c) => s.out[f * COLS + c]);
   }
@@ -565,7 +566,7 @@
   function startText() {
     texting = true;
     cancelAnimationFrame(raf);
-    fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+    yearGrid.classList.add('radio'); fill(yearGrid, Array(COLS * ROWS).fill('l0'));
     track = ''; plays = []; buf = []; nextBuf = null; lastOff = -1;
     rebuild();
     fetchPlays();
@@ -616,6 +617,7 @@
     if (hls) { hls.destroy(); hls = null; }
     if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     cal.textContent = '🗓️';
+    yearGrid.classList.remove('radio');
     drawYear();
   }
   cal.addEventListener('click', () => (playing ? stop() : play()));
