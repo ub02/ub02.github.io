@@ -135,8 +135,6 @@
     opacity: 0; transition: opacity 0.2s ease; will-change: opacity; pointer-events: none;
   }
   :root[data-theme="dark"] .hero-wrap::before { opacity: 0.85; }
-  /* lab: smog */
-  #smog { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 10; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
@@ -190,11 +188,9 @@
 
   <div class="buttons">
     <a href="https://www.instagram.com/ub0200/" target="_blank" rel="noopener">📷</a>
-    <button type="button" id="smog-btn">🌫️</button>
     <button type="button" id="theme"></button>
   </div>
 </main>
-<canvas id="smog" aria-hidden="true"></canvas>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
 <script>
@@ -676,115 +672,6 @@
     drawYear();
   }
   cal.addEventListener('click', () => (playing ? stop() : play()));
-</script>
-<script>
-  // lab: smog. Each tap fires CO2-style jets from both bottom corners (three quick pulses);
-  // the jets shoot up, brake hard, swell, then sink very slowly and fade.
-  (() => {
-    const cv = document.getElementById('smog');
-    const btn = document.getElementById('smog-btn');
-    const ctx = cv.getContext('2d');
-    const SCALE = 0.5;
-    let W = 0, H = 0, u = 1, parts = [], raf = 0, last = 0;
-    const rnd = (a, b) => a + Math.random() * (b - a);
-
-    function makeSprite(rgb) {
-      const c = document.createElement('canvas'); c.width = c.height = 256;
-      const g = c.getContext('2d');
-      for (let k = 0; k < 60; k++) {
-        const ang = Math.random() * Math.PI * 2, d = Math.pow(Math.random(), 0.7) * 80;
-        const x = 128 + Math.cos(ang) * d, y = 128 + Math.sin(ang) * d;
-        const r = rnd(14, 48) * (1 - d / 160);
-        const grd = g.createRadialGradient(x, y, 0, x, y, r);
-        const a = rnd(0.06, 0.2);
-        grd.addColorStop(0, `rgba(${rgb},${a})`);
-        grd.addColorStop(1, `rgba(${rgb},0)`);
-        g.fillStyle = grd; g.fillRect(x - r, y - r, r * 2, r * 2);
-      }
-      return c;
-    }
-    const sprites = {
-      dark: [0, 1, 2].map(() => makeSprite('236,236,240')),
-      light: [0, 1, 2].map(() => makeSprite('128,128,136')),
-    };
-
-    // the canvas covers the whole page, so the smog stays where it was fired when you scroll
-    function resize() {
-      const de = document.documentElement;
-      cv.style.height = '0px';
-      const pageH = Math.max(de.scrollHeight, innerHeight);
-      cv.style.height = pageH + 'px';
-      W = Math.ceil(de.clientWidth * SCALE); H = Math.ceil(pageH * SCALE);
-      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-      u = innerHeight * SCALE / 400; // speeds and sizes follow screen height
-    }
-
-    function emit(side, y0) {
-      const x0 = side < 0 ? W * 0.04 : W * 0.96;
-      const base = side < 0 ? -82 : -98; // degrees: up and slightly inward
-      for (let k = 0; k < 20; k++) {
-        const ang = (base + rnd(-14, 14)) * Math.PI / 180;
-        const sp = rnd(420, 900) * u;
-        parts.push({
-          x: x0 + rnd(-4, 4) * u, y: y0 + rnd(0, 6) * u,
-          drift: rnd(8, 34) * u * (Math.random() < 0.7 ? -side : side), // sideways spread that outlives the jet
-          vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-          age: -rnd(0, 0.12),                  // tiny stagger inside a pulse
-          r0: rnd(4, 8) * u, r1: rnd(80, 170) * u,
-          aJet: rnd(0.35, 0.55), aSlow: rnd(0.08, 0.15),
-          life: rnd(26, 40),
-          rot: Math.random() * 6.28, spin: rnd(-0.15, 0.15),
-          wob: Math.random() * 6.28,
-          img: Math.floor(Math.random() * 3),
-        });
-      }
-    }
-
-    function burst() {
-      resize();
-      const y0 = (scrollY + innerHeight) * SCALE; // bottom of the screen at the moment of the tap
-      [0, 230, 460].forEach((ms) => setTimeout(() => { emit(-1, y0); emit(1, y0); }, ms));
-      if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
-    }
-
-    const DRAG = 2.6;       // hard braking after the jet
-    const SINK = 16;        // gravity; with the drag this gives ~6 px/s of sinking
-    function frame(t) {
-      const dt = Math.min(0.05, (t - (last || t)) / 1000); last = t;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, W, H);
-      const set = sprites[root.dataset.theme === 'dark' ? 'dark' : 'light'];
-      const damp = Math.exp(-DRAG * dt);
-      let alive = 0;
-      for (const p of parts) {
-        p.age += dt;
-        if (p.age < 0 || p.age > p.life) continue;
-        alive++;
-        p.wob += dt * 0.5;
-        p.vx = p.vx * damp + Math.sin(p.wob) * 2 * u * dt;
-        p.x += p.drift * Math.exp(-p.age / 9) * dt;
-        p.vy = p.vy * damp + SINK * u * dt;
-        p.x += p.vx * dt; p.y += p.vy * dt;
-        const r = p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-p.age / 1.1)) + p.age * 4 * u;
-        const floor = H - r * 0.22;
-        if (p.y > floor) { p.y = floor; p.vy = 0; p.vx += (p.x < W / 2 ? -1 : 1) * 0.6 * u * dt; }
-        const fadeIn = Math.min(1, p.age / 0.06);
-        const jet = p.aSlow + (p.aJet - p.aSlow) * Math.exp(-p.age / 0.7);
-        const fadeOut = Math.min(1, (p.life - p.age) / 10);
-        ctx.globalAlpha = fadeIn * jet * fadeOut;
-        p.rot += p.spin * dt;
-        ctx.setTransform(1, 0, 0, 1, p.x, p.y); ctx.rotate(p.rot);
-        ctx.drawImage(set[p.img], -r, -r, r * 2, r * 2);
-      }
-      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1;
-      parts = parts.filter((p) => p.age <= p.life);
-      if (alive || parts.length) raf = requestAnimationFrame(frame);
-      else { raf = 0; ctx.clearRect(0, 0, W, H); }
-    }
-
-    addEventListener('resize', () => { if (raf) resize(); });
-    btn.addEventListener('click', burst);
-  })();
 </script>
 </body>
 </html>
