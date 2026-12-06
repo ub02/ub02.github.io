@@ -142,6 +142,8 @@
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
+  .diag { margin: 0; font: 11px/1.5 ui-monospace, Menlo, monospace; color: CanvasText; opacity: 0.75;
+    white-space: pre-wrap; word-break: break-all; }
 </style>
 </head>
 <body>
@@ -182,6 +184,7 @@
     <button type="button" data-g="4">✨4</button>
     <button type="button" data-g="5">✨5</button>
   </div>
+  <pre class="diag" id="diag"></pre>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
       <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  1.2 1.2 0 0 -1.1" result="bright"/>
@@ -213,6 +216,7 @@
   }
   function setGlow(g) {
     root.dataset.glow = g;
+    if (window.labRadioOn) diag('glow -> ' + g);   // playing/diag are declared further down
     document.querySelectorAll('#lab [data-g]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
   }
   setP(['0', 'a', 'b', 'c'].includes(q.get('p')) ? q.get('p') : 'a');
@@ -334,7 +338,18 @@
     audio = new Audio();
     audio.crossOrigin = 'anonymous';
     audio.preload = 'none';
-    audio.addEventListener('error', () => { if (playing) stop(); });
+    audio.addEventListener('error', () => { diag('audio error ' + (audio.error ? audio.error.code : '?')); if (playing) stop(); });
+    audio.addEventListener('waiting', () => {
+      if (!playing) return;
+      stallAt = performance.now();
+      diag((started ? 'WAITING (sound stops)' : 'loading') + ' · buf ' + ahead().toFixed(1) + 's');
+    });
+    audio.addEventListener('stalled', () => { if (playing) diag('stalled (no data arriving) · buf ' + ahead().toFixed(1) + 's'); });
+    audio.addEventListener('playing', () => {
+      const s = stallAt ? ' after ' + ((performance.now() - stallAt) / 1000).toFixed(1) + 's' : '';
+      diag((started ? 'resumed' : 'sound starts') + s);
+      stallAt = 0; started = true;
+    });
     if (TEXT || CALC) return;   // these modes play through the plain audio element
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     analyser = ctx.createAnalyser();
@@ -357,7 +372,19 @@
         d.levels.forEach((l, i) => { if (l.bitrate > d.levels[best].bitrate) best = i; });
         hls.currentLevel = best;   // always the 252 kbps version
       });
-      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && playing) stop(); });
+      hls.on(Hls.Events.ERROR, (_, d) => {
+        diag('hls ' + (d.fatal ? 'FATAL ' : '') + d.type + ' / ' + d.details + (d.response && d.response.code ? ' (' + d.response.code + ')' : '') + ' · buf ' + ahead().toFixed(1) + 's');
+        if (d.fatal && playing) stop();
+      });
+      hls.on(Hls.Events.FRAG_LOADED, (_, d) => {
+        const st = d.frag.stats;
+        lastFrag = st ? Math.round(st.loading.end - st.loading.start) : -1;
+        if (lastFrag > 3000) diag('slow file #' + d.frag.sn + ' ' + lastFrag + 'ms');
+      });
+      hls.on(Hls.Events.LEVEL_LOADED, (_, d) => {
+        const st = d.stats, ms = st ? Math.round(st.loading.end - st.loading.start) : -1;
+        if (ms > 3000) diag('slow playlist ' + ms + 'ms');
+      });
       if (CALC) hls.on(Hls.Events.FRAG_LOADED, onFrag);
       hls.loadSource(STREAM);
       hls.attachMedia(audio);
@@ -660,6 +687,32 @@
     }
   }
 
+  // ---- lab: radio diagnostics (kept in this browser so a reload doesn't lose them) ----
+  const diagEl = document.getElementById('diag');
+  let diagLines = JSON.parse(localStorage.getItem('radioDiag') || '[]'), stallAt = 0, lastFrag = -1, started = false;
+  function ahead() {
+    if (!audio) return 0;
+    const b = audio.buffered, t = audio.currentTime;
+    for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= t) return b.end(i) - t;
+    return 0;
+  }
+  function renderDiag() {
+    const head = playing
+      ? 'buf ' + ahead().toFixed(1) + 's · behind live ' + (hls && hls.latency ? hls.latency.toFixed(0) + 's' : '-') + ' · last file ' + lastFrag + 'ms' + (navigator.onLine ? '' : ' · OFFLINE')
+      : 'radio off';
+    diagEl.textContent = head + '\n' + diagLines.slice().reverse().join('\n');
+  }
+  function diag(msg) {
+    diagLines.push(new Date().toTimeString().slice(0, 8) + ' ' + msg);
+    diagLines = diagLines.slice(-60);
+    localStorage.setItem('radioDiag', JSON.stringify(diagLines));
+    renderDiag();
+  }
+  setInterval(() => { if (playing) renderDiag(); }, 1000);
+  window.addEventListener('offline', () => diag('browser went OFFLINE'));
+  window.addEventListener('online', () => diag('browser back online'));
+  renderDiag();
+
   function play() {
     if (!audio) setup();
     playing = true;
@@ -668,9 +721,11 @@
     cal.textContent = '🎵';
     texting = false;
     gen++; segs = []; tail = null; lastSn = -1; fails = 0; playFrom = null; sm.fill(0); queue = Promise.resolve();
+    stallAt = 0; lastFrag = -1; started = false; window.labRadioOn = true;
+    diag('play · ' + (TEXT ? 'text' : CALC ? 'calc' : 'analyser') + ' mode · glow ' + root.dataset.glow + (window.Hls && Hls.isSupported() ? '' : ' · native HLS'));
     load();
     if (ctx) ctx.resume();
-    audio.play().catch(() => stop());
+    audio.play().catch((e) => { diag('play() refused: ' + (e && e.name)); stop(); });
     if (TEXT) startText();
     else if (CALC) {
       if (!hls) startText();   // native HLS playback gives no access to the files
@@ -678,6 +733,8 @@
     } else raf = requestAnimationFrame(frame);
   }
   function stop() {
+    diag('stop');
+    window.labRadioOn = false;
     playing = false;
     active = false;
     cancelAnimationFrame(raf);
