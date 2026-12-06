@@ -118,18 +118,25 @@
   :root[data-theme="dark"][data-p="a"] { --l1:#5A2600; --l2:#A84400; --l3:#FF6A00; --l4:#FF9E2C; }
   :root[data-theme="dark"][data-p="b"] { --l1:#4D2400; --l2:#B34A00; --l3:#FF7A00; --l4:#FFB01F; }
   :root[data-theme="dark"][data-p="c"] { --l1:#551E00; --l2:#B83A00; --l3:#FF5A00; --l4:#FF7E1F; }
-  :root[data-theme="dark"]:is([data-glow="1"],[data-glow="2"]) .l2 { box-shadow: 0 0 2px color-mix(in srgb, var(--l2) 60%, transparent); }
-  :root[data-theme="dark"]:is([data-glow="1"],[data-glow="2"]) .l3 { box-shadow: 0 0 4px color-mix(in srgb, var(--l3) 75%, transparent); }
-  :root[data-theme="dark"]:is([data-glow="1"],[data-glow="2"]) .l4 { box-shadow: 0 0 6px var(--l4), 0 0 2px var(--l4); }
   :root[data-theme="dark"][data-glow="3"] .grid { filter: url(#glow); }
   :root[data-glow="3"] .grid span { position: static; }
   /* ✨4: same shadow glow on every device (the iPhone method on the live page): blur and strength copied
      from ✨3's filter, l3/l4 set to how A looks through the filter */
-  :root[data-theme="dark"][data-p="a"][data-glow="4"] { --l3: #FF7800; --l4: #FFB238; }
+  :root[data-theme="dark"][data-p="a"]:is([data-glow="4"], [data-glow="5"]) { --l3: #FF7800; --l4: #FFB238; }
   :root[data-theme="dark"][data-glow="4"] .l3 { box-shadow: 0 0 6px rgba(255, 106, 0, 0.67); }
   :root[data-theme="dark"][data-glow="4"] .l4 { box-shadow: 0 0 6px rgba(255, 158, 44, 0.84); }
   .grid span { position: relative; }
-  .grid .l3, .grid .l4 { z-index: 1; }
+  .grid .l3, .grid .l4 { z-index: 2; }
+  /* ✨5: one blurred copy of each row's l3/l4 cells, layered over the dim cells but under the bright ones
+     (like ✨4), so the blur runs once per row however many cells glow */
+  .row { isolation: isolate; }
+  .row > .emoji { grid-area: 1 / 1; }
+  .row > .grid { grid-area: 1 / 2; }
+  .grid.glowl { display: none; position: relative; z-index: 1; pointer-events: none; filter: blur(3px); }
+  :root[data-theme="dark"][data-glow="5"] .grid.glowl { display: grid; }
+  .glowl span { background: transparent; }
+  .glowl .l3 { background: rgba(255, 106, 0, 0.67); }
+  .glowl .l4 { background: rgba(255, 158, 44, 0.84); }
   .lab { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
   .lab .br { flex-basis: 100%; height: 0; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
@@ -171,10 +178,9 @@
     <button type="button" data-p="c">C</button>
     <span class="br"></span>
     <button type="button" data-g="0">✕</button>
-    <button type="button" data-g="1">✨1</button>
-    <button type="button" data-g="2">✨2</button>
     <button type="button" data-g="3">✨3</button>
     <button type="button" data-g="4">✨4</button>
+    <button type="button" data-g="5">✨5</button>
   </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <filter id="glow" x="-3%" y="-15%" width="106%" height="130%" color-interpolation-filters="sRGB">
@@ -210,15 +216,30 @@
     document.querySelectorAll('#lab [data-g]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
   }
   setP(['0', 'a', 'b', 'c'].includes(q.get('p')) ? q.get('p') : 'a');
-  setGlow(['0', '1', '2', '3', '4'].includes(q.get('g')) ? q.get('g') : '4');
+  setGlow(['0', '3', '4', '5'].includes(q.get('g')) ? q.get('g') : '5');
   document.querySelectorAll('#lab [data-p]').forEach((b) => b.addEventListener('click', () => setP(b.dataset.p)));
   document.querySelectorAll('#lab [data-g]').forEach((b) => b.addEventListener('click', () => setGlow(b.dataset.g)));
-  themeBtn.addEventListener('click', () => {
-    if (root.dataset.glow !== '2') return applyTheme(root.dataset.theme !== 'dark');
-    // ✨2: switch colors first without glow, add glow back two frames later
-    root.dataset.glow = '0';
-    applyTheme(root.dataset.theme !== 'dark');
-    requestAnimationFrame(() => requestAnimationFrame(() => { root.dataset.glow = '2'; }));
+  themeBtn.addEventListener('click', () => applyTheme(root.dataset.theme !== 'dark'));
+
+  document.querySelectorAll('.row > .grid').forEach((grid) => {
+    const glow = document.createElement('div');
+    glow.className = 'grid glowl';
+    glow.setAttribute('aria-hidden', 'true');
+    grid.after(glow);
+    let twin = new WeakMap();
+    const rebuild = () => {
+      twin = new WeakMap();
+      glow.replaceChildren(...[...grid.children].map((s) => {
+        const g = document.createElement('span');
+        g.className = s.className;
+        twin.set(s, g);
+        return g;
+      }));
+    };
+    new MutationObserver((ms) => {
+      if (ms.some((m) => m.type === 'childList')) return rebuild();
+      for (const m of ms) { const g = twin.get(m.target); if (g) g.className = m.target.className; }
+    }).observe(grid, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
   });
 
   const pad = (n) => String(n).padStart(2, '0');
