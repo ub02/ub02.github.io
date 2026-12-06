@@ -136,7 +136,7 @@
   }
   :root[data-theme="dark"] .hero-wrap::before { opacity: 0.85; }
   /* lab: smog */
-  #smog { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+  #smog { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; z-index: 10; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
@@ -708,23 +708,29 @@
       light: [0, 1, 2].map(() => makeSprite('128,128,136')),
     };
 
+    // the canvas covers the whole page, so the smog stays where it was fired when you scroll
     function resize() {
-      W = Math.ceil(innerWidth * SCALE); H = Math.ceil(innerHeight * SCALE);
-      cv.width = W; cv.height = H;
-      u = H / 400; // speeds and sizes follow screen height
+      const de = document.documentElement;
+      cv.style.height = '0px';
+      const pageH = Math.max(de.scrollHeight, innerHeight);
+      cv.style.height = pageH + 'px';
+      W = Math.ceil(de.clientWidth * SCALE); H = Math.ceil(pageH * SCALE);
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      u = innerHeight * SCALE / 400; // speeds and sizes follow screen height
     }
 
-    function emit(side) {
+    function emit(side, y0) {
       const x0 = side < 0 ? W * 0.04 : W * 0.96;
       const base = side < 0 ? -82 : -98; // degrees: up and slightly inward
-      for (let k = 0; k < 18; k++) {
-        const ang = (base + rnd(-6, 6)) * Math.PI / 180;
-        const sp = rnd(380, 720) * u;
+      for (let k = 0; k < 20; k++) {
+        const ang = (base + rnd(-14, 14)) * Math.PI / 180;
+        const sp = rnd(420, 900) * u;
         parts.push({
-          x: x0 + rnd(-4, 4) * u, y: H + rnd(0, 6) * u,
+          x: x0 + rnd(-4, 4) * u, y: y0 + rnd(0, 6) * u,
+          drift: rnd(8, 34) * u * (Math.random() < 0.7 ? -side : side), // sideways spread that outlives the jet
           vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
           age: -rnd(0, 0.12),                  // tiny stagger inside a pulse
-          r0: rnd(4, 8) * u, r1: rnd(45, 95) * u,
+          r0: rnd(4, 8) * u, r1: rnd(80, 170) * u,
           aJet: rnd(0.35, 0.55), aSlow: rnd(0.08, 0.15),
           life: rnd(26, 40),
           rot: Math.random() * 6.28, spin: rnd(-0.15, 0.15),
@@ -736,7 +742,8 @@
 
     function burst() {
       resize();
-      [0, 230, 460].forEach((ms) => setTimeout(() => { emit(-1); emit(1); }, ms));
+      const y0 = (scrollY + innerHeight) * SCALE; // bottom of the screen at the moment of the tap
+      [0, 230, 460].forEach((ms) => setTimeout(() => { emit(-1, y0); emit(1, y0); }, ms));
       if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
     }
 
@@ -755,9 +762,10 @@
         alive++;
         p.wob += dt * 0.5;
         p.vx = p.vx * damp + Math.sin(p.wob) * 2 * u * dt;
+        p.x += p.drift * Math.exp(-p.age / 9) * dt;
         p.vy = p.vy * damp + SINK * u * dt;
         p.x += p.vx * dt; p.y += p.vy * dt;
-        const r = p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-p.age / 1.1)) + p.age * 1.5 * u;
+        const r = p.r0 + (p.r1 - p.r0) * (1 - Math.exp(-p.age / 1.1)) + p.age * 4 * u;
         const floor = H - r * 0.22;
         if (p.y > floor) { p.y = floor; p.vy = 0; p.vx += (p.x < W / 2 ? -1 : 1) * 0.6 * u * dt; }
         const fadeIn = Math.min(1, p.age / 0.06);
