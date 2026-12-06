@@ -89,9 +89,16 @@
   }
   .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .grid { filter: url(#glow); }
+    :root:not([data-theme="light"]):not(.ios) .grid { filter: url(#glow); }
   }
-  :root[data-theme="dark"] .grid { filter: url(#glow); }
+  :root[data-theme="dark"]:not(.ios) .grid { filter: url(#glow); }
+  /* iPhone/iPad: Safari leaves stale filter glow behind when cells change (radio), so there each bright cell
+     gets its own glow instead, with l3/l4 set to how they look through the filter elsewhere */
+  :root.ios[data-theme="dark"] { --l3: #FF7800; --l4: #FFB238; }
+  :root.ios .grid span { position: relative; }
+  :root.ios .grid .l3, :root.ios .grid .l4 { z-index: 1; }
+  :root.ios[data-theme="dark"] .l3 { box-shadow: 0 0 4px color-mix(in srgb, var(--l3) 75%, transparent); }
+  :root.ios[data-theme="dark"] .l4 { box-shadow: 0 0 6px var(--l4), 0 0 2px var(--l4); }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
   .l2 { background: var(--l2); }
@@ -161,6 +168,9 @@
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
 <script>
   const root = document.documentElement;
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (IOS) root.classList.add('ios');
   const themeBtn = document.getElementById('theme');
   themeBtn.textContent = '💡';
   function applyTheme(dark) {
@@ -244,11 +254,9 @@
   const COLS = 53, ROWS = 7;
   const yearGrid = document.getElementById('year');
   const cal = document.getElementById('cal');
-  // iPhone/iPad don't let the page read the playing audio, so there the bars are computed from the files (calc mode)
-  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
   const Q = new URLSearchParams(location.search);
   const TEXT = Q.has('t');                      // ?t=1 forces the scrolling text
+  // iPhone/iPad don't let the page read the playing audio, so there the bars are computed from the files (calc mode)
   const CALC = !TEXT && (IOS || Q.has('c'));    // ?c=1 forces calc mode anywhere
   let playing = false, active = false, texting = false;
   let audio = null, hls = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
