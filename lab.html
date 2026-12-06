@@ -1,0 +1,649 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="robots" content="noindex">
+<title>ÜB</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  :root {
+    --bg: #F5F5F7;
+    --border: #E6E6E6;
+    --placeholder: #F5F5F7;
+    --bulb-bg: #FFFFFF;
+    --l0: #E5E5E7;
+    --l1: #FFD9B3;
+    --l2: #FFB066;
+    --l3: #FF8A1F;
+    --l4: #F26B00;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #141414;
+      --border: #333333;
+      --placeholder: #1F1F1F;
+      --bulb-bg: #2A2A2A;
+      --l0: #242424;
+      --l1: #5C3214;
+      --l2: #9A4E12;
+      --l3: #E06A0A;
+      --l4: #FF8A1F;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #141414;
+    --border: #333333;
+    --placeholder: #1F1F1F;
+    --bulb-bg: #2A2A2A;
+    --l0: #242424;
+    --l1: #5C3214;
+    --l2: #9A4E12;
+    --l3: #E06A0A;
+    --l4: #FF8A1F;
+    color-scheme: dark;
+  }
+  html, body { margin: 0; background: var(--bg); }
+  body {
+    font-family: system-ui, sans-serif;
+    transition: background 0.2s ease;
+  }
+  main {
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 48px 20px 64px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+  .hero {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    object-fit: cover;
+    filter: grayscale(1);
+    border-radius: 4px;
+    background: var(--placeholder);
+  }
+  .maps { display: flex; flex-direction: column; gap: 24px; }
+  .row {
+    display: grid;
+    grid-template-columns: clamp(24px, 6vw, 36px) minmax(0, 1fr);
+    gap: clamp(8px, 2vw, 12px);
+    align-items: center;
+  }
+  .emoji {
+    font-size: clamp(18px, 5vw, 24px);
+    line-height: 1;
+    text-align: center;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(53, minmax(0, 1fr));
+    grid-template-rows: repeat(7, auto);
+    grid-auto-flow: column;
+    gap: clamp(1px, 0.45vw, 3px);
+  }
+  .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  .l0 { background: var(--l0); }
+  .l1 { background: var(--l1); }
+  .l2 { background: var(--l2); }
+  .l3 { background: var(--l3); }
+  .l4 { background: var(--l4); }
+  .none { background: transparent; }
+  #cal, .alt { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .buttons { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .buttons button, .buttons a {
+    box-sizing: border-box;
+    text-decoration: none;
+    width: 36px;
+    height: 36px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bulb-bg);
+    font-size: 16px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  /* lab: neon dark palettes (A/B/C), 0 = current */
+  :root[data-theme="dark"][data-p="a"] { --l1:#5A2600; --l2:#A84400; --l3:#FF6A00; --l4:#FF9E2C; }
+  :root[data-theme="dark"][data-p="b"] { --l1:#4D2400; --l2:#B34A00; --l3:#FF7A00; --l4:#FFB01F; }
+  :root[data-theme="dark"][data-p="c"] { --l1:#551E00; --l2:#B83A00; --l3:#FF5A00; --l4:#FF7E1F; }
+  :root[data-theme="dark"][data-glow="1"] .l2 { box-shadow: 0 0 2px color-mix(in srgb, var(--l2) 60%, transparent); }
+  :root[data-theme="dark"][data-glow="1"] .l3 { box-shadow: 0 0 4px color-mix(in srgb, var(--l3) 75%, transparent); }
+  :root[data-theme="dark"][data-glow="1"] .l4 { box-shadow: 0 0 6px var(--l4), 0 0 2px var(--l4); }
+  .grid span { position: relative; }
+  .grid .l3, .grid .l4 { z-index: 1; }
+  .lab { display: flex; gap: 6px; justify-content: flex-end; }
+  .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
+    background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
+  .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
+</style>
+</head>
+<body>
+<main>
+  <img class="hero" src="hero.jpg" alt="mel">
+
+  <section class="maps">
+    <div class="row">
+      <span class="emoji alt" data-alt="e" data-alt-emoji="💤">🌅</span>
+      <div class="grid" data-key="a"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🥋</span>
+      <div class="grid" data-key="b"></div>
+    </div>
+    <div class="row">
+      <span class="emoji alt" data-alt="d" data-alt-emoji="🪙">💻</span>
+      <div class="grid" data-key="c"></div>
+    </div>
+    <div class="row">
+      <span class="emoji">🪩</span>
+      <div class="grid" data-key="f"></div>
+    </div>
+    <div class="row">
+      <span class="emoji" id="cal">🗓️</span>
+      <div class="grid" id="year"></div>
+    </div>
+  </section>
+
+  <div class="lab" id="lab">
+    <button type="button" data-p="0">0</button>
+    <button type="button" data-p="a">A</button>
+    <button type="button" data-p="b">B</button>
+    <button type="button" data-p="c">C</button>
+    <button type="button" id="glow">✨</button>
+  </div>
+
+  <div class="buttons">
+    <a href="https://www.instagram.com/ub0200/" target="_blank" rel="noopener">📷</a>
+    <button type="button" id="theme"></button>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
+<script>
+  const root = document.documentElement;
+  const themeBtn = document.getElementById('theme');
+  themeBtn.textContent = '💡';
+  function applyTheme(dark) {
+    root.dataset.theme = dark ? 'dark' : 'light';
+    themeBtn.setAttribute('aria-pressed', String(dark));
+  }
+  applyTheme(true);
+  const q = new URLSearchParams(location.search);
+  function setP(p) {
+    root.dataset.p = p;
+    document.querySelectorAll('#lab [data-p]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.p === p)));
+  }
+  function setGlow(on) {
+    root.dataset.glow = on ? '1' : '0';
+    document.getElementById('glow').setAttribute('aria-pressed', String(on));
+  }
+  setP(['0', 'a', 'b', 'c'].includes(q.get('p')) ? q.get('p') : 'b');
+  setGlow(q.get('g') !== '0');
+  document.querySelectorAll('#lab [data-p]').forEach((b) => b.addEventListener('click', () => setP(b.dataset.p)));
+  document.getElementById('glow').addEventListener('click', () => setGlow(root.dataset.glow !== '1'));
+  themeBtn.addEventListener('click', () => applyTheme(root.dataset.theme !== 'dark'));
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const addDays = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const mondayIndex = (d) => (d.getDay() + 6) % 7;
+
+  function fill(grid, classes) {
+    const frag = document.createDocumentFragment();
+    for (const c of classes) {
+      const s = document.createElement('span');
+      s.className = c;
+      frag.appendChild(s);
+    }
+    grid.replaceChildren(frag);
+  }
+
+  const start = addDays(today, -mondayIndex(today) - 52 * 7);
+  function drawRolling(data) {
+    document.querySelectorAll('.grid[data-key]').forEach((grid) => {
+      const values = (data && data[grid.dataset.key]) || {};
+      const classes = [];
+      for (let i = 0; i < 371; i++) {
+        const d = addDays(start, i);
+        if (d > today) { classes.push('none'); continue; }
+        const v = Number(values[ymd(d)]);
+        classes.push('l' + (v >= 1 && v <= 4 ? Math.round(v) : 0));
+      }
+      fill(grid, classes);
+    });
+  }
+
+  function drawYear() {
+    const Y = today.getFullYear();
+    const jan1 = new Date(Y, 0, 1);
+    const lead = mondayIndex(jan1);
+    const yearDays = Math.round((new Date(Y + 1, 0, 1) - jan1) / 86400000);
+    const todayD = Math.round((today - jan1) / 86400000);
+    const curQ = Math.floor(today.getMonth() / 3);
+    const classes = [];
+    for (let i = 0; i < 371; i++) {
+      const d = i - lead;
+      if (d >= yearDays) { classes.push('none'); continue; }
+      if (d < 0 || d > todayD) { classes.push('l0'); continue; }
+      const q = Math.floor(new Date(Y, 0, 1 + d).getMonth() / 3);
+      classes.push('l' + (4 - (curQ - q)));
+    }
+    fill(document.getElementById('year'), classes);
+  }
+
+  drawYear();
+  let logData = null;
+  drawRolling(null);
+  fetch('data.json', { cache: 'no-cache' })
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => { if (data) { logData = data; drawRolling(data); } })
+    .catch(() => {});
+
+  // clicking an .alt emoji swaps its row to the other key (and back)
+  document.querySelectorAll('.emoji.alt').forEach((em) => {
+    const grid = em.nextElementSibling;
+    em.addEventListener('click', () => {
+      [em.textContent, em.dataset.altEmoji] = [em.dataset.altEmoji, em.textContent];
+      [grid.dataset.key, em.dataset.alt] = [em.dataset.alt, grid.dataset.key];
+      drawRolling(logData);
+    });
+  });
+
+  // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
+  const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
+  const F_LO = 30, F_HI = 16000;
+  const COLS = 53, ROWS = 7;
+  const yearGrid = document.getElementById('year');
+  const cal = document.getElementById('cal');
+  // iPhone/iPad don't let the page read the playing audio, so there the bars are computed from the files (calc mode)
+  const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const Q = new URLSearchParams(location.search);
+  const TEXT = Q.has('t');                      // ?t=1 forces the scrolling text
+  const CALC = !TEXT && (IOS || Q.has('c'));    // ?c=1 forces calc mode anywhere
+  let playing = false, active = false, texting = false;
+  let audio = null, hls = null, ctx = null, analyser = null, bins = null, raf = 0, peak = 0.2;
+
+  function paint(idx, cls) {
+    const s = yearGrid.children[idx];
+    if (s && s.className !== cls) s.className = cls;
+  }
+
+  function setup() {
+    audio = new Audio();
+    audio.crossOrigin = 'anonymous';
+    audio.preload = 'none';
+    audio.addEventListener('error', () => { if (playing) stop(); });
+    if (TEXT || CALC) return;   // these modes play through the plain audio element
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0.75;
+    analyser.minDecibels = -110;
+    analyser.maxDecibels = -25;
+    ctx.createMediaElementSource(audio).connect(analyser);
+    analyser.connect(ctx.destination);
+    bins = new Uint8Array(analyser.frequencyBinCount);
+  }
+  // hls.js feeds the 10 s files to the player itself (MSE), since Chrome can't play HLS on its own;
+  // without MSE (older iOS) Safari plays the HLS stream natively
+  function load() {
+    if (window.Hls && Hls.isSupported()) {
+      audio.disableRemotePlayback = true;   // iOS's MSE (ManagedMediaSource) requires this unless an AirPlay source is given
+      hls = new Hls(CALC ? { enableWorker: false } : {});   // no worker, so the downloaded bytes stay readable
+      hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
+        let best = 0;
+        d.levels.forEach((l, i) => { if (l.bitrate > d.levels[best].bitrate) best = i; });
+        hls.currentLevel = best;   // always the 252 kbps version
+      });
+      hls.on(Hls.Events.ERROR, (_, d) => { if (d.fatal && playing) stop(); });
+      if (CALC) hls.on(Hls.Events.FRAG_LOADED, onFrag);
+      hls.loadSource(STREAM);
+      hls.attachMedia(audio);
+    } else {
+      audio.src = STREAM;
+    }
+  }
+
+
+  // k-th of n log-spaced slices of F_LO..F_HI
+  const sub = (k, n) => {
+    const r = F_HI / F_LO;
+    return [F_LO * Math.pow(r, k / n), F_LO * Math.pow(r, (k + 1) / n)];
+  };
+  function bandVal(c) {
+    const r = F_HI / F_LO;
+    const hz = ctx.sampleRate / analyser.fftSize;
+    const a = F_LO * Math.pow(r, c / COLS) / hz, b = F_LO * Math.pow(r, (c + 1) / COLS) / hz;
+    if (b - a < 1) {
+      const p = (a + b) / 2, i = Math.floor(p), t = p - i;
+      return ((bins[i] || 0) * (1 - t) + (bins[i + 1] || 0) * t) / 255;
+    }
+    let m = 0;
+    for (let i = Math.floor(a); i < Math.ceil(b); i++) if (bins[i] > m) m = bins[i];
+    return m / 255;
+  }
+
+  function frame() {
+    raf = requestAnimationFrame(frame);
+    analyser.getByteFrequencyData(bins);
+    if (!active) {
+      // switch the row only once real data arrives; otherwise it stays as is
+      if (!bins.some((v) => v > 0)) return;
+      active = true;
+      fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+    }
+    drawCols(bandVal);
+  }
+
+  // equalizer: 53 columns low -> high, height = level
+  function drawCols(valAt) {
+    let top = 0;
+    for (let c = 0; c < COLS; c++) {
+      const v = valAt(c);
+      if (v > top) top = v;
+      const h = Math.round(Math.min(1, v / peak) * ROWS);
+      for (let r = 0; r < ROWS; r++) {
+        const k = ROWS - 1 - r;
+        paint(c * ROWS + r, k < h ? 'l' + (1 + Math.floor(k * 4 / ROWS)) : 'l0');
+      }
+    }
+    peak = Math.max(top, peak * 0.997, 0.15);
+  }
+
+  // ---- calc mode: iPhone/iPad don't let the page read the playing audio, so take the same
+  //      10 s files hls.js downloads, decode them, compute the spectrum ourselves, and show
+  //      the frame for the broadcast time we're hearing (each file carries its broadcast time) ----
+  const N = 4096, FPS = 60;
+  const rev = new Uint16Array(N), win = new Float32Array(N);
+  const cosT = new Float32Array(N / 2), sinT = new Float32Array(N / 2);
+  for (let i = 0; i < N; i++) {
+    let r = 0;
+    for (let b = 0, x = i; b < 12; b++, x >>= 1) r = (r << 1) | (x & 1);
+    rev[i] = r;
+    win[i] = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / N) + 0.08 * Math.cos(4 * Math.PI * i / N);   // Blackman, like AnalyserNode
+  }
+  for (let k = 0; k < N / 2; k++) { cosT[k] = Math.cos(2 * Math.PI * k / N); sinT[k] = Math.sin(2 * Math.PI * k / N); }
+  const re = new Float32Array(N), im = new Float32Array(N), sm = new Float32Array(N / 2), cb = new Uint8Array(N / 2);
+  // in-place radix-2 FFT of re (im must start at 0)
+  function fft() {
+    for (let i = 0; i < N; i++) { const j = rev[i]; if (j > i) { const t = re[i]; re[i] = re[j]; re[j] = t; } }
+    for (let size = 2; size <= N; size <<= 1) {
+      const half = size >> 1, step = N / size;
+      for (let i = 0; i < N; i += size) {
+        for (let k = 0; k < half; k++) {
+          const c = cosT[k * step], sn = sinT[k * step], a = i + k, b = a + half;
+          const tr = c * re[b] + sn * im[b], ti = c * im[b] - sn * re[b];
+          re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti;
+        }
+      }
+    }
+  }
+  // the files are MPEG-TS; pull out the AAC audio (ADTS) so the browser can decode it
+  function adts(buf) {
+    const u = new Uint8Array(buf), parts = [];
+    let pmt = -1, apid = -1, len = 0;
+    for (let i = 0; i + 188 <= u.length; i += 188) {
+      if (u[i] !== 0x47) continue;
+      const pid = ((u[i + 1] & 0x1f) << 8) | u[i + 2], pusi = u[i + 1] & 0x40, afc = (u[i + 3] >> 4) & 3;
+      let p = i + 4;
+      if (afc & 2) p += 1 + u[p];
+      if (!(afc & 1) || p >= i + 188) continue;
+      if (pid === 0 && pusi) {
+        p += 1 + u[p];
+        pmt = ((u[p + 10] & 0x1f) << 8) | u[p + 11];
+      } else if (pid === pmt && pusi) {
+        p += 1 + u[p];
+        const end = p + 3 + (((u[p + 1] & 0x0f) << 8) | u[p + 2]) - 4;
+        for (let q = p + 12 + (((u[p + 10] & 0x0f) << 8) | u[p + 11]); q < end; q += 5 + (((u[q + 3] & 0x0f) << 8) | u[q + 4]))
+          if (u[q] === 0x0f && apid < 0) apid = ((u[q + 1] & 0x1f) << 8) | u[q + 2];
+      } else if (pid === apid) {
+        if (pusi) p += 9 + u[p + 8];
+        parts.push(u.subarray(p, i + 188));
+        len += i + 188 - p;
+      }
+    }
+    const out = new Uint8Array(len);
+    let o = 0;
+    for (const x of parts) { out.set(x, o); o += x.length; }
+    return out.buffer;
+  }
+  let segs = [], dec = null, tail = null, lastSn = -1, fails = 0, gen = 0, queue = Promise.resolve(), playFrom = null;
+  const calcInfo = { files: 0, ms: 0 };
+  function decode(b) {
+    if (!dec) dec = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 48000);
+    return new Promise((res, rej) => { const r = dec.decodeAudioData(b, res, rej); if (r && r.catch) r.catch(rej); });
+  }
+  function bandOf(b, hz, c) {
+    const [f0, f1] = sub(c, COLS), a = f0 / hz, e = f1 / hz;
+    if (e - a < 1) {
+      const p = (a + e) / 2, i = Math.floor(p), t = p - i;
+      return ((b[i] || 0) * (1 - t) + (b[i + 1] || 0) * t) / 255;
+    }
+    let m = 0;
+    for (let i = Math.floor(a); i < Math.ceil(e); i++) if (b[i] > m) m = b[i];
+    return m / 255;
+  }
+  async function analyse(ab, sn, t0, g) {
+    const t = performance.now();
+    const n = ab.length, ch = ab.numberOfChannels, sr = ab.sampleRate;
+    const mono = new Float32Array(n);
+    for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
+    // put the previous file's last samples in front so the first windows are full
+    const x = new Float32Array(N + n);
+    if (tail && sn === lastSn + 1) x.set(tail, N - tail.length);
+    x.set(mono, N);
+    tail = mono.slice(Math.max(0, n - N));
+    lastSn = sn;
+    const step = sr / FPS, frames = Math.floor(n / step), out = new Float32Array(frames * COLS), hz = sr / N;
+    for (let f = 0; f < frames; f++) {
+      const end = N + Math.round((f + 1) * step);
+      for (let i = 0; i < N; i++) { re[i] = x[end - N + i] * win[i]; im[i] = 0; }
+      fft();
+      for (let k = 0; k < N / 2; k++) {
+        sm[k] = 0.75 * sm[k] + 0.25 * Math.sqrt(re[k] * re[k] + im[k] * im[k]) / N;   // same smoothing as the analyser
+        const db = 20 * Math.log10(sm[k] + 1e-12);
+        cb[k] = Math.max(0, Math.min(255, (db + 110) * 255 / 85));                    // same -110..-25 dB range
+      }
+      for (let c = 0; c < COLS; c++) out[f * COLS + c] = bandOf(cb, hz, c);
+      if (f % 60 === 59) await new Promise((r) => setTimeout(r, 0));   // let the page breathe
+    }
+    if (g !== gen) return;
+    segs.push({ t0, step: 1000 / FPS, frames, out });
+    segs.sort((a, b) => a.t0 - b.t0);
+    while (segs.length > 8) segs.shift();
+    calcInfo.files++;
+    calcInfo.ms = Math.round(performance.now() - t);
+  }
+  function onFrag(_, data) {
+    const f = data.frag;
+    if (f.type !== 'main' || f.programDateTime == null) return;
+    const p = data.payload, g = gen, sn = f.sn, t0 = f.programDateTime;
+    // copy now, before hls.js hands the bytes on; refetch if they're already gone
+    const got = p && p.byteLength ? Promise.resolve(p.slice(0)) : fetch(f.url).then((r) => r.arrayBuffer());
+    queue = queue
+      .then(() => got)
+      .then((b) => decode(adts(b)))
+      .then((ab) => analyse(ab, sn, t0, g))
+      .catch(() => { if (g === gen && ++fails >= 2 && playing && !texting) startText(); });
+  }
+  function frameCalc() {
+    raf = requestAnimationFrame(frameCalc);
+    const d = hls && hls.playingDate;
+    if (!d || audio.paused) return;
+    if (playFrom === null) playFrom = performance.now();
+    const t = d.getTime();
+    let s = null;
+    for (const g of segs) if (t >= g.t0 && t < g.t0 + g.frames * g.step) s = g;
+    if (!s) {
+      if (!active && performance.now() - playFrom > 10000) startText();
+      return;
+    }
+    if (!active) { active = true; fill(yearGrid, Array(COLS * ROWS).fill('l0')); }
+    const f = Math.floor((t - s.t0) / s.step);
+    drawCols((c) => s.out[f * COLS + c]);
+  }
+
+  // ---- text mode: station + current track scroll across the row ----
+  const STATION = 'ABC CLASSIC';
+  const NOW = 'https://music.abcradio.net.au/api/v1/plays/search.json?limit=5&station=classic';
+  const COL_MS = 80;
+  // 7-row pixel font, '1' = lit; width = string length
+  const G = {
+    A: '01110 10001 10001 11111 10001 10001 10001', B: '11110 10001 10001 11110 10001 10001 11110',
+    C: '01110 10001 10000 10000 10000 10001 01110', D: '11100 10010 10001 10001 10001 10010 11100',
+    E: '11111 10000 10000 11110 10000 10000 11111', F: '11111 10000 10000 11110 10000 10000 10000',
+    G: '01110 10001 10000 10111 10001 10001 01111', H: '10001 10001 10001 11111 10001 10001 10001',
+    I: '111 010 010 010 010 010 111',              J: '00111 00010 00010 00010 00010 10010 01100',
+    K: '10001 10010 10100 11000 10100 10010 10001', L: '10000 10000 10000 10000 10000 10000 11111',
+    M: '10001 11011 10101 10101 10001 10001 10001', N: '10001 10001 11001 10101 10011 10001 10001',
+    O: '01110 10001 10001 10001 10001 10001 01110', P: '11110 10001 10001 11110 10000 10000 10000',
+    Q: '01110 10001 10001 10001 10101 10010 01101', R: '11110 10001 10001 11110 10100 10010 10001',
+    S: '01111 10000 10000 01110 00001 00001 11110', T: '11111 00100 00100 00100 00100 00100 00100',
+    U: '10001 10001 10001 10001 10001 10001 01110', V: '10001 10001 10001 10001 10001 01010 00100',
+    W: '10001 10001 10001 10101 10101 10101 01010', X: '10001 10001 01010 00100 01010 10001 10001',
+    Y: '10001 10001 10001 01010 00100 00100 00100', Z: '11111 00001 00010 00100 01000 10000 11111',
+    0: '01110 10001 10011 10101 11001 10001 01110', 1: '010 110 010 010 010 010 111',
+    2: '01110 10001 00001 00010 00100 01000 11111', 3: '11111 00010 00100 00010 00001 10001 01110',
+    4: '00010 00110 01010 10010 11111 00010 00010', 5: '11111 10000 11110 00001 00001 10001 01110',
+    6: '00110 01000 10000 11110 10001 10001 01110', 7: '11111 00001 00010 00100 01000 01000 01000',
+    8: '01110 10001 10001 01110 10001 10001 01110', 9: '01110 10001 10001 01111 00001 00010 01100',
+    ' ': '000 000 000 000 000 000 000', '.': '0 0 0 0 0 0 1', ',': '00 00 00 00 00 01 10',
+    '-': '000 000 000 111 000 000 000', ':': '0 1 0 0 0 1 0', "'": '1 1 0 0 0 0 0',
+    '(': '01 10 10 10 10 10 01', ')': '10 01 01 01 01 01 10', '!': '1 1 1 1 1 0 1',
+    '/': '00001 00010 00010 00100 01000 01000 10000', '&': '01100 10010 10100 01000 10101 10010 01101',
+    '?': '01110 10001 00001 00010 00100 00000 00100', '*': '0 0 0 1 0 0 0',
+  };
+  const clean = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/ß/g, 'SS').replace(/[øØ]/g, 'O').replace(/[æÆ]/g, 'AE')
+    .replace(/[–—]/g, '-').replace(/[‘’`]/g, "'").replace(/[“”"]/g, "'").toUpperCase();
+  // text -> list of columns; each column = [7 bits, level]
+  function strip(parts) {
+    const out = [];
+    for (const [txt, lv] of parts) {
+      for (const ch of clean(txt)) {
+        const g = G[ch];
+        if (!g) continue;
+        const rows = g.split(' ');
+        for (let x = 0; x < rows[0].length; x++) out.push([rows.map((r) => r[x] === '1'), lv]);
+        out.push([Array(ROWS).fill(false), 0]);
+      }
+    }
+    return out;
+  }
+  let track = '', plays = [], buf = [], nextBuf = null, t0 = 0, lastOff = -1, poll = 0, tick = 0;
+  function rebuild() {
+    const parts = [[STATION, 4]];
+    if (track) parts.push(['  *  ', 2], [track, 3]);
+    const b = strip(parts);
+    for (let i = 0; i < COLS; i++) b.push([Array(ROWS).fill(false), 0]);   // text leaves fully before it re-enters
+    if (!buf.length) buf = b; else nextBuf = b;   // swap in at the next loop so it doesn't jump
+  }
+  // the last few plays, each with its broadcast start time
+  function fetchPlays() {
+    fetch(NOW, { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || !j.items) return;
+        plays = j.items.map((it) => {
+          const s = it.summary || {};
+          // "Bach, Johann Sebastian | Gounod, Charles" -> "Johann Sebastian Bach / Charles Gounod"
+          const name = (s.artist || '').split(' | ').map((a) => {
+            const w = a.split(', ');
+            return w.length === 2 ? w[1] + ' ' + w[0] : a;
+          }).join(' / ');
+          return { at: new Date(it.played_time), text: [name, s.title].filter(Boolean).join(' - ') };
+        }).filter((p) => p.text && !isNaN(p.at));
+        updateTrack();
+      })
+      .catch(() => {});
+  }
+  // broadcast time of the sound we're hearing right now
+  function streamDate() {
+    if (hls && hls.playingDate) return hls.playingDate;
+    const s = audio.getStartDate && audio.getStartDate();
+    if (s && !isNaN(s)) return new Date(s.getTime() + audio.currentTime * 1000);
+    return null;
+  }
+  // newest play that had already started at that time
+  function updateTrack() {
+    const d = streamDate() || new Date();
+    let best = null;
+    for (const p of plays) if (p.at <= d && (!best || p.at > best.at)) best = p;
+    const t = best ? best.text : '';
+    if (t !== track) { track = t; rebuild(); }
+  }
+  function startText() {
+    texting = true;
+    cancelAnimationFrame(raf);
+    fill(yearGrid, Array(COLS * ROWS).fill('l0'));
+    track = ''; plays = []; buf = []; nextBuf = null; lastOff = -1;
+    rebuild();
+    fetchPlays();
+    poll = setInterval(fetchPlays, 30000);
+    tick = setInterval(updateTrack, 2000);
+    raf = requestAnimationFrame((t) => { t0 = t; marquee(t); });
+  }
+  function marquee(t) {
+    raf = requestAnimationFrame(marquee);
+    const n = Math.floor((t - t0) / COL_MS);
+    if (n === lastOff) return;
+    lastOff = n;
+    let off = n % buf.length;
+    if (off === 0 && nextBuf) { buf = nextBuf; nextBuf = null; t0 = t; lastOff = 0; off = 0; }
+    // start with the text entering from the right edge
+    for (let c = 0; c < COLS; c++) {
+      const i = off + c - COLS;
+      const col = i >= 0 ? buf[i % buf.length] : null;
+      for (let r = 0; r < ROWS; r++) paint(c * ROWS + r, col && col[0][r] ? 'l' + col[1] : 'l0');
+    }
+  }
+
+  function play() {
+    if (!audio) setup();
+    playing = true;
+    active = false;
+    peak = 0.2;
+    cal.textContent = '🎵';
+    texting = false;
+    gen++; segs = []; tail = null; lastSn = -1; fails = 0; playFrom = null; sm.fill(0); queue = Promise.resolve();
+    load();
+    if (ctx) ctx.resume();
+    audio.play().catch(() => stop());
+    if (TEXT) startText();
+    else if (CALC) {
+      if (!hls) startText();   // native HLS playback gives no access to the files
+      else raf = requestAnimationFrame(frameCalc);
+    } else raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    playing = false;
+    active = false;
+    cancelAnimationFrame(raf);
+    clearInterval(poll);
+    clearInterval(tick);
+    texting = false;
+    gen++; segs = [];
+    if (hls) { hls.destroy(); hls = null; }
+    if (audio) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    cal.textContent = '🗓️';
+    drawYear();
+  }
+  cal.addEventListener('click', () => (playing ? stop() : play()));
+</script>
+</body>
+</html>
