@@ -595,6 +595,7 @@
     active = false;
     peak = 0.2;
     cal.textContent = '🎵';
+    yearGrid.classList.add('radio');   // glow off right away, also while the stream is still loading
     texting = false;
     gen++; segs = []; tail = null; lastSn = -1; fails = 0; playFrom = null; sm.fill(0); queue = Promise.resolve();
     load();
