@@ -7,6 +7,11 @@
 <title>ÜB</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<script>
+  // pick the theme before anything is drawn, so a dark-mode visitor never sees a light flash
+  document.documentElement.dataset.theme =
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+</script>
 <style>
   :root {
     --bg: #F5F5F7;
@@ -19,20 +24,6 @@
     --l3: #FF8E3D;
     --l4: #FF6A00;
     color-scheme: light;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #141414;
-      --border: #333333;
-      --placeholder: #1F1F1F;
-      --bulb-bg: #2A2A2A;
-      --l0: #242424;
-      --l1: #5A2600;
-      --l2: #A84400;
-      --l3: #FF7800;
-      --l4: #FFB238;
-      color-scheme: dark;
-    }
   }
   :root[data-theme="dark"] {
     --bg: #141414;
@@ -87,14 +78,9 @@
     grid-auto-flow: column;
     gap: clamp(1px, 0.45vw, 3px);
   }
-  .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  .grid span { position: relative; aspect-ratio: 1 / 1; border-radius: 20%; }
   /* dark glow: each bright cell carries its own (same on every device; repaints cleanly while the radio runs) */
-  .grid span { position: relative; }
   .grid .l3, .grid .l4 { z-index: 1; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .l3 { box-shadow: 0 0 6px rgba(255, 106, 0, 0.67); }
-    :root:not([data-theme="light"]) .l4 { box-shadow: 0 0 6px rgba(255, 158, 44, 0.84); }
-  }
   :root[data-theme="dark"] .l3 { box-shadow: 0 0 6px rgba(255, 106, 0, 0.67); }
   :root[data-theme="dark"] .l4 { box-shadow: 0 0 6px rgba(255, 158, 44, 0.84); }
   .l0 { background: var(--l0); }
@@ -156,7 +142,7 @@
   </div>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
 <script>
   const root = document.documentElement;
   const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -167,7 +153,7 @@
     root.dataset.theme = dark ? 'dark' : 'light';
     themeBtn.setAttribute('aria-pressed', String(dark));
   }
-  applyTheme(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  applyTheme(root.dataset.theme === 'dark');
   themeBtn.addEventListener('click', () => applyTheme(root.dataset.theme !== 'dark'));
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -298,16 +284,15 @@
     const r = F_HI / F_LO;
     return [F_LO * Math.pow(r, k / n), F_LO * Math.pow(r, (k + 1) / n)];
   };
-  function bandVal(c) {
-    const r = F_HI / F_LO;
-    const hz = ctx.sampleRate / analyser.fftSize;
-    const a = F_LO * Math.pow(r, c / COLS) / hz, b = F_LO * Math.pow(r, (c + 1) / COLS) / hz;
-    if (b - a < 1) {
-      const p = (a + b) / 2, i = Math.floor(p), t = p - i;
-      return ((bins[i] || 0) * (1 - t) + (bins[i + 1] || 0) * t) / 255;
+  // value of column c from a 0..255 spectrum b whose bins are hz apart
+  function bandOf(b, hz, c) {
+    const [f0, f1] = sub(c, COLS), a = f0 / hz, e = f1 / hz;
+    if (e - a < 1) {
+      const p = (a + e) / 2, i = Math.floor(p), t = p - i;
+      return ((b[i] || 0) * (1 - t) + (b[i + 1] || 0) * t) / 255;
     }
     let m = 0;
-    for (let i = Math.floor(a); i < Math.ceil(b); i++) if (bins[i] > m) m = bins[i];
+    for (let i = Math.floor(a); i < Math.ceil(e); i++) if (b[i] > m) m = b[i];
     return m / 255;
   }
 
@@ -320,7 +305,8 @@
       active = true;
       fill(yearGrid, Array(COLS * ROWS).fill('l0'));
     }
-    drawCols(bandVal);
+    const hz = ctx.sampleRate / analyser.fftSize;
+    drawCols((c) => bandOf(bins, hz, c));
   }
 
   // equalizer: 53 columns low -> high, height = level
@@ -396,23 +382,11 @@
     return out.buffer;
   }
   let segs = [], dec = null, tail = null, lastSn = -1, fails = 0, gen = 0, queue = Promise.resolve(), playFrom = null;
-  const calcInfo = { files: 0, ms: 0 };
   function decode(b) {
     if (!dec) dec = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 48000);
     return new Promise((res, rej) => { const r = dec.decodeAudioData(b, res, rej); if (r && r.catch) r.catch(rej); });
   }
-  function bandOf(b, hz, c) {
-    const [f0, f1] = sub(c, COLS), a = f0 / hz, e = f1 / hz;
-    if (e - a < 1) {
-      const p = (a + e) / 2, i = Math.floor(p), t = p - i;
-      return ((b[i] || 0) * (1 - t) + (b[i + 1] || 0) * t) / 255;
-    }
-    let m = 0;
-    for (let i = Math.floor(a); i < Math.ceil(e); i++) if (b[i] > m) m = b[i];
-    return m / 255;
-  }
   async function analyse(ab, sn, t0, g) {
-    const t = performance.now();
     const n = ab.length, ch = ab.numberOfChannels, sr = ab.sampleRate;
     const mono = new Float32Array(n);
     for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
@@ -439,8 +413,6 @@
     segs.push({ t0, step: 1000 / FPS, frames, out });
     segs.sort((a, b) => a.t0 - b.t0);
     while (segs.length > 8) segs.shift();
-    calcInfo.files++;
-    calcInfo.ms = Math.round(performance.now() - t);
   }
   function onFrag(_, data) {
     const f = data.frag;
