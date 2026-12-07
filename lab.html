@@ -88,7 +88,7 @@
     grid-auto-flow: column;
     gap: clamp(1px, 0.45vw, 3px);
   }
-  .grid span { aspect-ratio: 1 / 1; border-radius: 20%; }
+  .grid span { aspect-ratio: 1 / 1; border-radius: var(--r, 20%); }
   .l0 { background: var(--l0); }
   .l1 { background: var(--l1); }
   .l2 { background: var(--l2); }
@@ -141,6 +141,7 @@
   .lab .br { flex-basis: 100%; height: 0; }
   .lab button { width: 36px; height: 36px; box-sizing: border-box; border: 1px solid var(--border); border-radius: 4px;
     background: var(--bulb-bg); color: CanvasText; font: 600 13px system-ui, sans-serif; padding: 0; cursor: pointer; }
+  .lab button i { display: block; width: 16px; height: 16px; margin: auto; background: #FF7800; }
   .lab button[aria-pressed="true"] { outline: 2px solid #FF7A00; outline-offset: -2px; }
   .diag { margin: 0; font: 11px/1.5 ui-monospace, Menlo, monospace; color: CanvasText; opacity: 0.75;
     white-space: pre-wrap; word-break: break-all; }
@@ -183,6 +184,10 @@
     <button type="button" data-g="3">✨3</button>
     <button type="button" data-g="4">✨4</button>
     <button type="button" data-g="5">✨5</button>
+    <span class="br"></span>
+    <button type="button" data-r="20"><i style="border-radius:20%"></i></button>
+    <button type="button" data-r="38"><i style="border-radius:38%"></i></button>
+    <button type="button" data-r="50"><i style="border-radius:50%"></i></button>
   </div>
   <div class="lab">
     <button type="button" id="diagCopy">📋</button>
@@ -223,6 +228,12 @@
     if (window.labRadioOn) diag('glow -> ' + g);   // playing/diag are declared further down
     document.querySelectorAll('#lab [data-g]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.g === g)));
   }
+  function setR(r) {
+    root.style.setProperty('--r', r + '%');
+    document.querySelectorAll('#lab [data-r]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.r === r)));
+  }
+  setR(['20', '38', '50'].includes(q.get('r')) ? q.get('r') : '20');
+  document.querySelectorAll('#lab [data-r]').forEach((b) => b.addEventListener('click', () => setR(b.dataset.r)));
   setP(['0', 'a', 'b', 'c'].includes(q.get('p')) ? q.get('p') : 'a');
   setGlow(['0', '3', '4', '5'].includes(q.get('g')) ? q.get('g') : '5');
   document.querySelectorAll('#lab [data-p]').forEach((b) => b.addEventListener('click', () => setP(b.dataset.p)));
