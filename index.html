@@ -251,7 +251,8 @@
   });
 
   // official site's HLS stream (10 s files, up to 252 kbps); every file carries its broadcast time
-  const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicvic.m3u8';
+  // NSW, not VIC: the VIC stream's right channel has clicks (checked 2026-12-11), NSW is clean
+  const STREAM = 'https://streaming.abc-cdn.net.au/audio/hls/classicnsw.m3u8';
   const F_LO = 30, F_HI = 16000;
   const COLS = 53, ROWS = 7;
   const yearGrid = document.getElementById('year');
