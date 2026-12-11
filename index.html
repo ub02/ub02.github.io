@@ -259,6 +259,7 @@
   const cal = document.getElementById('cal');
   const Q = new URLSearchParams(location.search);
   const TEXT = Q.has('t');                      // ?t=1 forces the scrolling text
+  const NATIVE = Q.has('n');                    // ?n=1 plays the stream with the browser's own player (no hls.js)
   // iPhone/iPad don't let the page read the playing audio, so there the bars are computed from the files (calc mode)
   const CALC = !TEXT && (IOS || Q.has('c'));    // ?c=1 forces calc mode anywhere
   let playing = false, active = false, texting = false;
@@ -288,7 +289,7 @@
   // hls.js feeds the 10 s files to the player itself (MSE), since Chrome can't play HLS on its own;
   // without MSE (older iOS) Safari plays the HLS stream natively
   function load() {
-    if (window.Hls && Hls.isSupported()) {
+    if (window.Hls && Hls.isSupported() && !NATIVE) {
       audio.disableRemotePlayback = true;   // iOS's MSE (ManagedMediaSource) requires this unless an AirPlay source is given
       hls = new Hls(CALC ? { enableWorker: false } : {});   // no worker, so the downloaded bytes stay readable
       hls.on(Hls.Events.MANIFEST_PARSED, (_, d) => {
