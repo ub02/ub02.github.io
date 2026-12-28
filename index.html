@@ -789,6 +789,29 @@
   }
   cal.addEventListener('click', () => (playing ? stop() : play()));
 </script>
+<script>
+  // GoatCounter only counts the opening, so when the page goes out of sight, send the seconds it was on screen
+  // so far and the browser language, in the referrer field: stay-45-ko-KR. The path stays the same, so it's a
+  // repeat view that GoatCounter leaves out of its totals.
+  {
+    let seen = 0, from = null, sent = -1;
+    const open = () => { if (!document.hidden && from === null) from = performance.now(); };
+    const close = () => {
+      if (from === null) return;
+      seen += performance.now() - from;
+      from = null;
+      const s = Math.round(seen / 1000), gc = window.goatcounter;
+      if (s === sent || !gc || !gc.url || gc.filter()) return;
+      const url = new URL(gc.url({ referrer: `stay-${s}-${navigator.language || ''}` }));
+      url.searchParams.delete('q');   // a utm_source in it would replace the referrer
+      if (navigator.sendBeacon(url)) sent = s;
+    };
+    document.addEventListener('visibilitychange', () => (document.hidden ? close() : open()));
+    addEventListener('pagehide', close);
+    addEventListener('pageshow', open);
+    open();
+  }
+</script>
 <script data-goatcounter="https://ub0.goatcounter.com/count"
         async src="//gc.zgo.at/count.v5.js"
         crossorigin="anonymous"
