@@ -211,7 +211,7 @@
     const pile = document.getElementById('pile'), pg = pile.getContext('2d');
     const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
     const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-    let on = true, W = 0, H = 0, flakes = [], lumps = [], clock = 0, id = 0, last = 0, offAt = 0;
+    let on = true, W = 0, H = 0, flakes = [], lumps = [], clock = 0, begun = 0, id = 0, last = 0, offAt = 0;
     try { on = localStorage.getItem('snow') !== 'off'; } catch (e) {}
     // z: 0 = far (small, slow, faint) .. 1 = near
     // every flake over the rows lands on the first one, so the space under it stays clear;
@@ -266,7 +266,8 @@
       if (!on && t - offAt > 700) { id = 0; g.clearRect(0, 0, W, H); return; }   // faded out: stop working
       id = requestAnimationFrame(draw);
       // the page grows once the rows are filled in, and changes with the window; an old size would stretch the picture
-      if (size()) seed(false);
+      // (just after the start it still falls in from the top; later it is simply all over the page again)
+      if (size()) seed(clock - begun < 10);
       const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
       last = t;
       clock += dt;
@@ -291,21 +292,22 @@
       }
       drawPile(e.width, root.dataset.theme === 'dark' ? '#FFFFFF' : '#C2CEDE');   // paler than the flakes, or it looks like water
     }
-    function apply(above) {
+    function apply() {
       btn.setAttribute('aria-pressed', String(on));
       cv.classList.toggle('on', on);
       pile.classList.toggle('on', on);
       if (!on) { offAt = performance.now(); return; }
       size();
-      seed(above);
+      begun = clock;
+      seed(true);   // falls in from the top, on opening the page and when turned back on
       if (!id) { last = performance.now(); id = requestAnimationFrame(draw); }
     }
     btn.addEventListener('click', () => {
       on = !on;
-      apply(true);   // turned back on: falls in from the top
+      apply();
       try { if (on) localStorage.removeItem('snow'); else localStorage.setItem('snow', 'off'); } catch (e) {}
     });
-    apply(false);
+    apply();
   }
 
   const pad = (n) => String(n).padStart(2, '0');
