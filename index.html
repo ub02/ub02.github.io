@@ -129,7 +129,19 @@
     opacity: 0;
     transition: opacity 0.6s ease;
   }
-  #flakes.on { opacity: 1; }
+  #flakes.on, #pile.on { opacity: 1; }
+  /* snow lying on the top edge of the first row; part of the row, so it scrolls with it, and takes up no space */
+  #pile {
+    grid-area: 1 / 2;
+    align-self: start;
+    width: 100%;
+    height: 10px;
+    margin-top: -10px;
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
 </style>
 </head>
 <body>
@@ -141,6 +153,7 @@
       <span class="emoji alt" data-alt="e" data-alt-emoji="💤">🌅</span>
       <div class="grid" data-key="a"></div>
       <div class="grid glow" aria-hidden="true"></div>
+      <canvas id="pile" aria-hidden="true"></canvas>
     </div>
     <div class="row">
       <span class="emoji">🥋</span>
@@ -195,58 +208,97 @@
 
   // snow: on unless it was turned off with ❄️ (only "off" is saved)
   {
-    const btn = document.getElementById('snow'), cv = document.getElementById('flakes'), g = cv.getContext('2d');
-    const hero = document.querySelector('.hero');
-    let on = true, W = 0, H = 0, flakes = [], id = 0, last = 0, offAt = 0;
+    const btn = document.getElementById('snow'), hero = document.querySelector('.hero');
+    const cv = document.getElementById('flakes'), g = cv.getContext('2d');
+    const pile = document.getElementById('pile'), pg = pile.getContext('2d');
+    const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+    const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    let on = true, W = 0, H = 0, flakes = [], lumps = [], clock = 0, id = 0, last = 0, offAt = 0;
     try { on = localStorage.getItem('snow') !== 'off'; } catch (e) {}
-    // z: 0 = far (small, slow, faint) .. 1 = near
-    const flake = () => {
-      const z = Math.pow(Math.random(), 1.6);
-      return { x: Math.random() * W, y: Math.random() * H, z, r: 0.9 + 2 * z, v: 20 + 38 * z,
-        a: 5 + 13 * Math.random(), w: 0.4 + 0.6 * Math.random(), p: 6.283 * Math.random() };
-    };
+    // z: 0 = far (small, slow, faint) .. 1 = near; above = start over the top edge instead of anywhere on screen
+    function seed(above) {
+      lumps = [];
+      flakes = Array.from({ length: Math.round(Math.min(180, Math.max(60, W * H / 5500))) }, () => {
+        const z = Math.pow(Math.random(), 1.6);
+        return { x: Math.random() * W, y: (Math.random() - (above ? 1 : 0)) * H, z, r: 0.5 + 0.9 * z, v: 10 + 18 * z,
+          a: 4 + 10 * Math.random(), w: 0.25 + 0.4 * Math.random(), p: 6.283 * Math.random(), lands: Math.random() < 0.5 };
+      });
+    }
     function size() {
-      const d = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
-      if (w === W && h === H && cv.width === Math.round(w * d)) return;
+      const d = dpr(), w = cv.clientWidth, h = cv.clientHeight;
+      if (w === W && h === H && cv.width === Math.round(w * d)) return false;
       W = w; H = h;
       cv.width = Math.round(w * d);
       cv.height = Math.round(h * d);
       g.setTransform(d, 0, 0, d, 0, 0);
-      flakes = Array.from({ length: Math.round(Math.min(140, Math.max(45, w * h / 7000))) }, flake);
+      return true;
+    }
+    // each landed flake is a small lump that grows, lies for a while and melts; the pile is their sum
+    const REACH = 13, TOP = 6, MELT = 12;
+    function drawPile(w, color) {
+      const d = dpr(), h = pile.clientHeight;
+      if (pile.width !== Math.round(w * d)) { pile.width = Math.round(w * d); pile.height = Math.round(h * d); }
+      pg.setTransform(d, 0, 0, d, 0, 0);
+      pg.clearRect(0, 0, w, h);
+      lumps = lumps.filter((l) => clock < l.end);
+      if (!lumps.length) return;
+      const sum = new Float32Array(Math.ceil(w) + 1);
+      for (const l of lumps) {
+        const k = l.h * ease((clock - l.t) / 1.5) * ease((l.end - clock) / MELT);
+        for (let x = Math.max(0, Math.ceil(l.x - REACH)); x <= l.x + REACH && x < sum.length; x++)
+          sum[x] += k * ease(1 - Math.abs(x - l.x) / REACH);
+      }
+      pg.fillStyle = color;
+      pg.globalAlpha = 0.9;
+      pg.beginPath();
+      pg.moveTo(0, h);
+      for (let x = 0; x < sum.length; x++)
+        pg.lineTo(x, h - TOP * (1 - Math.exp(-sum[x] / TOP)) * ease(Math.min(x, w - x) / 5));
+      pg.lineTo(w, h);
+      pg.fill();
     }
     function draw(t) {
       if (!on && t - offAt > 700) { id = 0; g.clearRect(0, 0, W, H); return; }   // faded out: stop working
       id = requestAnimationFrame(draw);
       const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
       last = t;
+      clock += dt;
       g.clearRect(0, 0, W, H);
       // white, except on the light page itself, where it would vanish
-      const dark = root.dataset.theme === 'dark', b = hero.getBoundingClientRect();
+      const page = root.dataset.theme === 'dark' ? '#FFFFFF' : '#9DB2CC';
+      const b = hero.getBoundingClientRect(), e = pile.getBoundingClientRect();
       for (const f of flakes) {
+        const was = f.y;
         f.y += f.v * dt;
         f.p += f.w * dt;
-        if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
         const x = f.x + f.a * Math.sin(f.p);
-        g.fillStyle = dark || (x > b.left && x < b.right && f.y > b.top && f.y < b.bottom) ? '#FFFFFF' : '#9DB2CC';
-        g.globalAlpha = 0.35 + 0.5 * f.z;
+        const landed = f.lands && was < e.bottom && f.y >= e.bottom && x > e.left && x < e.right;
+        if (landed) lumps.push({ x: x - e.left, h: 1 + 1.2 * f.z, t: clock, end: clock + 30 + 20 * Math.random() + MELT });
+        if (landed || f.y > H + 4) { f.y = -4; f.x = Math.random() * W; continue; }
+        g.fillStyle = x > b.left && x < b.right && f.y > b.top && f.y < b.bottom ? '#FFFFFF' : page;
+        g.globalAlpha = 0.45 + 0.5 * f.z;
         g.beginPath();
         g.arc(x, f.y, f.r, 0, 6.284);
         g.fill();
       }
+      drawPile(e.width, root.dataset.theme === 'dark' ? '#FFFFFF' : '#C2CEDE');   // paler than the flakes, or it looks like water
     }
-    function apply() {
+    function apply(above) {
       btn.setAttribute('aria-pressed', String(on));
       cv.classList.toggle('on', on);
-      if (!on) offAt = performance.now();
-      else if (!id) { size(); last = performance.now(); id = requestAnimationFrame(draw); }
+      pile.classList.toggle('on', on);
+      if (!on) { offAt = performance.now(); return; }
+      size();
+      seed(above);
+      if (!id) { last = performance.now(); id = requestAnimationFrame(draw); }
     }
-    window.addEventListener('resize', () => { if (on) size(); });
+    window.addEventListener('resize', () => { if (on && size()) seed(false); });
     btn.addEventListener('click', () => {
       on = !on;
-      apply();
+      apply(true);   // turned back on: falls in from the top
       try { if (on) localStorage.removeItem('snow'); else localStorage.setItem('snow', 'off'); } catch (e) {}
     });
-    apply();
+    apply(false);
   }
 
   const pad = (n) => String(n).padStart(2, '0');
