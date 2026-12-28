@@ -1,19 +1,16 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
 <title>ÜB</title>
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>
-  // pick the theme before anything is drawn, so a dark-mode visitor never sees a light flash:
-  // a theme picked with 💡 (saved only while it differs from the device) wins, else follow the device
-  let saved = null;
-  try { saved = localStorage.getItem('theme'); } catch (e) {}
-  document.documentElement.dataset.theme = saved === 'dark' || saved === 'light' ? saved :
-    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  // dark for everyone, whatever the device is set to; light only for someone who left it on light with 💡.
+  // done before anything is drawn, so there is no flash of the other theme
+  try { if (localStorage.getItem('theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}
 </script>
 <style>
   :root {
@@ -201,10 +198,9 @@
   themeBtn.addEventListener('click', () => {
     const dark = root.dataset.theme !== 'dark';
     applyTheme(dark);
-    const deviceDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     try {
-      if (dark === deviceDark) localStorage.removeItem('theme');   // back to following the device
-      else localStorage.setItem('theme', dark ? 'dark' : 'light');
+      if (dark) localStorage.removeItem('theme');   // back to the default
+      else localStorage.setItem('theme', 'light');
     } catch (e) {}
   });
 
