@@ -42,6 +42,7 @@
   }
   html, body { margin: 0; background: var(--bg); }
   body {
+    position: relative;
     font-family: system-ui, sans-serif;
     transition: background 0.2s ease;
   }
@@ -117,13 +118,14 @@
     padding: 0;
     cursor: pointer;
   }
-  /* falling snow, over the page but never in the way of taps; 100vh so it keeps its size when the iPhone toolbar hides */
+  /* falling snow, over the page but never in the way of taps; covers the whole page, so it scrolls with it */
   #flakes {
-    position: fixed;
+    position: absolute;
     top: 0;
     left: 0;
     width: 100%;
-    height: 100vh;
+    height: 100%;
+    min-height: 100svh;
     z-index: 10;
     pointer-events: none;
     opacity: 0;
@@ -215,12 +217,13 @@
     const ease = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
     let on = true, W = 0, H = 0, flakes = [], lumps = [], clock = 0, id = 0, last = 0, offAt = 0;
     try { on = localStorage.getItem('snow') !== 'off'; } catch (e) {}
-    // z: 0 = far (small, slow, faint) .. 1 = near; above = start over the top edge instead of anywhere on screen
+    // z: 0 = far (small, slow, faint) .. 1 = near; above = start over the top of what's on screen instead of anywhere on the page
     function seed(above) {
       lumps = [];
-      flakes = Array.from({ length: Math.round(Math.min(180, Math.max(60, W * H / 5500))) }, () => {
+      const top = above ? window.scrollY - H : 0;
+      flakes = Array.from({ length: Math.round(Math.min(320, Math.max(60, W * H / 5500))) }, () => {
         const z = Math.pow(Math.random(), 1.6);
-        return { x: Math.random() * W, y: (Math.random() - (above ? 1 : 0)) * H, z, r: 0.5 + 0.9 * z, v: 10 + 18 * z,
+        return { x: Math.random() * W, y: top + Math.random() * H, z, r: 0.5 + 0.9 * z, v: 10 + 18 * z,
           a: 4 + 10 * Math.random(), w: 0.25 + 0.4 * Math.random(), p: 6.283 * Math.random(), lands: Math.random() < 0.5 };
       });
     }
@@ -266,16 +269,17 @@
       g.clearRect(0, 0, W, H);
       // white, except on the light page itself, where it would vanish
       const page = root.dataset.theme === 'dark' ? '#FFFFFF' : '#9DB2CC';
-      const b = hero.getBoundingClientRect(), e = pile.getBoundingClientRect();
+      const c = cv.getBoundingClientRect(), b = hero.getBoundingClientRect(), e = pile.getBoundingClientRect();
+      const heroTop = b.top - c.top, heroEnd = b.bottom - c.top, ground = e.bottom - c.top;
       for (const f of flakes) {
         const was = f.y;
         f.y += f.v * dt;
         f.p += f.w * dt;
         const x = f.x + f.a * Math.sin(f.p);
-        const landed = f.lands && was < e.bottom && f.y >= e.bottom && x > e.left && x < e.right;
+        const landed = f.lands && was < ground && f.y >= ground && x > e.left && x < e.right;
         if (landed) lumps.push({ x: x - e.left, h: 1 + 1.2 * f.z, t: clock, end: clock + 30 + 20 * Math.random() + MELT });
         if (landed || f.y > H + 4) { f.y = -4; f.x = Math.random() * W; continue; }
-        g.fillStyle = x > b.left && x < b.right && f.y > b.top && f.y < b.bottom ? '#FFFFFF' : page;
+        g.fillStyle = x > b.left && x < b.right && f.y > heroTop && f.y < heroEnd ? '#FFFFFF' : page;
         g.globalAlpha = 0.45 + 0.5 * f.z;
         g.beginPath();
         g.arc(x, f.y, f.r, 0, 6.284);
