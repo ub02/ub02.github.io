@@ -239,7 +239,7 @@
       return true;
     }
     // each landed flake is a small lump that grows, lies for a while and melts; the pile is their sum
-    const REACH = 4, TOP = 2.2, MELT = 12, FINE = 4;   // FINE = points per px, since a lump is only a few px wide
+    const REACH = 4, TOP = 2.2, GROW = 0.4, MELT = 12, FINE = 4;   // FINE = points per px, since a lump is only a few px wide
     function drawPile(w, color) {
       const d = dpr(), h = pile.clientHeight;
       if (pile.width !== Math.round(w * d)) { pile.width = Math.round(w * d); pile.height = Math.round(h * d); }
@@ -249,7 +249,7 @@
       if (!lumps.length) return;
       const sum = new Float32Array(Math.ceil(w * FINE) + 1);
       for (const l of lumps) {
-        const k = l.h * ease((clock - l.t) / 1.5) * ease((l.end - clock) / MELT);
+        const k = l.h * ease((clock - l.t) / GROW) * ease((l.end - clock) / MELT);
         for (let i = Math.max(0, Math.ceil((l.x - REACH) * FINE)); i <= (l.x + REACH) * FINE && i < sum.length; i++)
           sum[i] += k * ease(1 - Math.abs(i / FINE - l.x) / REACH);
       }
