@@ -218,7 +218,7 @@
     let on = true, W = 0, H = 0, flakes = [], lumps = [], clock = 0, id = 0, last = 0, offAt = 0;
     try { on = localStorage.getItem('snow') !== 'off'; } catch (e) {}
     // z: 0 = far (small, slow, faint) .. 1 = near
-    // nearly every flake over the rows lands on the first one, so the space under it stays clear;
+    // every flake over the rows lands on the first one, so the space under it stays clear;
     // above = start over the top of the page instead of anywhere on it
     function seed(above) {
       lumps = [];
@@ -230,7 +230,7 @@
         do { x = Math.random() * W; y = Math.random() * H; } while (y > ground && x > e.left - 8 && x < e.right + 8);
         if (above) y = -Math.random() * open / W;
         return { x, y, z, r: 0.5 + 0.9 * z, v: 10 + 18 * z,
-          a: 4 + 10 * Math.random(), w: 0.25 + 0.4 * Math.random(), p: 6.283 * Math.random(), lands: Math.random() < 0.98 };
+          a: 4 + 10 * Math.random(), w: 0.25 + 0.4 * Math.random(), p: 6.283 * Math.random() };
       });
     }
     function size() {
@@ -282,7 +282,7 @@
         f.y += f.v * dt;
         f.p += f.w * dt;
         const x = f.x + f.a * Math.sin(f.p);
-        const landed = f.lands && was < ground && f.y >= ground && x > e.left && x < e.right;
+        const landed = was < ground && f.y >= ground && x > e.left && x < e.right;
         if (landed) lumps.push({ x: x - e.left, h: 0.5 + 0.6 * f.z, t: clock, end: clock + 30 + 20 * Math.random() + MELT });
         if (landed || f.y > H + 4) { f.y = -4; f.x = Math.random() * W; continue; }
         g.fillStyle = x > b.left && x < b.right && f.y > heroTop && f.y < heroEnd ? '#FFFFFF' : page;
