@@ -791,20 +791,35 @@
 </script>
 <script>
   // GoatCounter only counts the opening, so when the page goes out of sight, send the seconds it was on screen
-  // so far and the browser language, in the referrer field: stay-45-ko-KR. The path stays the same, so it's a
-  // repeat view that GoatCounter leaves out of its totals.
+  // so far and the browser language, in the referrer field: stay-45-ko-KR. That signal can get lost, so also send
+  // past-10-ko-KR and past-30-ko-KR when the page has been on screen that long. The path stays the same, so they're
+  // repeat views that GoatCounter leaves out of its totals.
   {
-    let seen = 0, from = null, sent = -1;
-    const open = () => { if (!document.hidden && from === null) from = performance.now(); };
+    const marks = [10, 30];
+    let seen = 0, from = null, sent = '', timer;
+    const send = what => {
+      const gc = window.goatcounter;
+      if (what === sent || !gc || !gc.url || gc.filter()) return;
+      const url = new URL(gc.url({ referrer: `${what}-${navigator.language || ''}` }));
+      url.searchParams.delete('q');   // a utm_source in it would replace the referrer
+      if (navigator.sendBeacon(url)) sent = what;
+    };
+    const arm = () => {
+      const now = seen + performance.now() - from;
+      while (marks.length && marks[0] * 1000 <= now) marks.shift();
+      if (marks.length) timer = setTimeout(() => { send(`past-${marks.shift()}`); arm(); }, marks[0] * 1000 - now);
+    };
+    const open = () => {
+      if (document.hidden || from !== null) return;
+      from = performance.now();
+      arm();
+    };
     const close = () => {
       if (from === null) return;
+      clearTimeout(timer);
       seen += performance.now() - from;
       from = null;
-      const s = Math.round(seen / 1000), gc = window.goatcounter;
-      if (s === sent || !gc || !gc.url || gc.filter()) return;
-      const url = new URL(gc.url({ referrer: `stay-${s}-${navigator.language || ''}` }));
-      url.searchParams.delete('q');   // a utm_source in it would replace the referrer
-      if (navigator.sendBeacon(url)) sent = s;
+      send(`stay-${Math.round(seen / 1000)}`);
     };
     document.addEventListener('visibilitychange', () => (document.hidden ? close() : open()));
     addEventListener('pagehide', close);
