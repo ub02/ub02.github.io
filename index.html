@@ -117,6 +117,19 @@
     padding: 0;
     cursor: pointer;
   }
+  /* falling snow, over the page but never in the way of taps; 100vh so it keeps its size when the iPhone toolbar hides */
+  #flakes {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100vh;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  #flakes.on { opacity: 1; }
 </style>
 </head>
 <body>
@@ -152,9 +165,11 @@
   </section>
 
   <div class="buttons">
+    <button type="button" id="snow">❄️</button>
     <button type="button" id="theme"></button>
   </div>
 </main>
+<canvas id="flakes" aria-hidden="true"></canvas>
 
 <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js" integrity="sha384-V5ruNBgmYcC3SJRUQeNykAAAgde5gOFq/Hu0CZj7bygDP0yRIhkvX8+w0u/7mRvr" crossorigin="anonymous"></script>
 <script>
@@ -177,6 +192,62 @@
       else localStorage.setItem('theme', dark ? 'dark' : 'light');
     } catch (e) {}
   });
+
+  // snow: on unless it was turned off with ❄️ (only "off" is saved)
+  {
+    const btn = document.getElementById('snow'), cv = document.getElementById('flakes'), g = cv.getContext('2d');
+    const hero = document.querySelector('.hero');
+    let on = true, W = 0, H = 0, flakes = [], id = 0, last = 0, offAt = 0;
+    try { on = localStorage.getItem('snow') !== 'off'; } catch (e) {}
+    // z: 0 = far (small, slow, faint) .. 1 = near
+    const flake = () => {
+      const z = Math.pow(Math.random(), 1.6);
+      return { x: Math.random() * W, y: Math.random() * H, z, r: 0.9 + 2 * z, v: 20 + 38 * z,
+        a: 5 + 13 * Math.random(), w: 0.4 + 0.6 * Math.random(), p: 6.283 * Math.random() };
+    };
+    function size() {
+      const d = Math.min(window.devicePixelRatio || 1, 2), w = cv.clientWidth, h = cv.clientHeight;
+      if (w === W && h === H && cv.width === Math.round(w * d)) return;
+      W = w; H = h;
+      cv.width = Math.round(w * d);
+      cv.height = Math.round(h * d);
+      g.setTransform(d, 0, 0, d, 0, 0);
+      flakes = Array.from({ length: Math.round(Math.min(140, Math.max(45, w * h / 7000))) }, flake);
+    }
+    function draw(t) {
+      if (!on && t - offAt > 700) { id = 0; g.clearRect(0, 0, W, H); return; }   // faded out: stop working
+      id = requestAnimationFrame(draw);
+      const dt = Math.min(0.05, Math.max(0, (t - last) / 1000));
+      last = t;
+      g.clearRect(0, 0, W, H);
+      // white, except on the light page itself, where it would vanish
+      const dark = root.dataset.theme === 'dark', b = hero.getBoundingClientRect();
+      for (const f of flakes) {
+        f.y += f.v * dt;
+        f.p += f.w * dt;
+        if (f.y > H + 4) { f.y = -4; f.x = Math.random() * W; }
+        const x = f.x + f.a * Math.sin(f.p);
+        g.fillStyle = dark || (x > b.left && x < b.right && f.y > b.top && f.y < b.bottom) ? '#FFFFFF' : '#9DB2CC';
+        g.globalAlpha = 0.35 + 0.5 * f.z;
+        g.beginPath();
+        g.arc(x, f.y, f.r, 0, 6.284);
+        g.fill();
+      }
+    }
+    function apply() {
+      btn.setAttribute('aria-pressed', String(on));
+      cv.classList.toggle('on', on);
+      if (!on) offAt = performance.now();
+      else if (!id) { size(); last = performance.now(); id = requestAnimationFrame(draw); }
+    }
+    window.addEventListener('resize', () => { if (on) size(); });
+    btn.addEventListener('click', () => {
+      on = !on;
+      apply();
+      try { if (on) localStorage.removeItem('snow'); else localStorage.setItem('snow', 'off'); } catch (e) {}
+    });
+    apply();
+  }
 
   const pad = (n) => String(n).padStart(2, '0');
   const ymd = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
